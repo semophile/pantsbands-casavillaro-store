@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Heart,
@@ -36,6 +36,7 @@ import {
   syncTelegramChrome,
 } from './utils/telegram';
 import { CombinedMaisonBadge, FleurDeLisIcon } from './components/BrandArtwork';
+import { EntranceSplash } from './components/EntranceSplash';
 import { MaisonHero } from './components/MaisonHero';
 import { ProductCard } from './components/ProductCard';
 import { ProductModal } from './components/ProductModal';
@@ -46,6 +47,7 @@ const FAV_KEY = 'cv_pb_favorites_v1';
 const CART_KEY = 'cv_pb_cart_v1';
 const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'ONE SIZE', 'Обувь', 'Другой'];
 const CAT_ORDER: CategoryId[] = ['all', 'outerwear', 'tops', 'bottoms', 'shoes', 'accessories'];
+const MIN_INTRO_MS = 1350;
 
 function readStoredIds(key: string): string[] {
   try {
@@ -68,6 +70,12 @@ export const App: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Luxury entrance splash state
+  const [splashVisible, setSplashVisible] = useState(true);
+  const [splashExiting, setSplashExiting] = useState(false);
+  const [introElapsed, setIntroElapsed] = useState(false);
+  const splashDismissed = useRef(false);
+
   // Filters
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<CategoryId>('all');
@@ -83,6 +91,8 @@ export const App: React.FC = () => {
   const [favorites, setFavorites] = useState<string[]>(() => readStoredIds(FAV_KEY));
   const [cart, setCart] = useState<string[]>(() => readStoredIds(CART_KEY));
   const [toast, setToast] = useState<string | null>(null);
+  const [cartBump, setCartBump] = useState(false);
+  const [favBump, setFavBump] = useState(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -90,9 +100,31 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 1900);
+    const t = window.setTimeout(() => setToast(null), 1950);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  // Minimum splash choreography duration
+  useEffect(() => {
+    const t = window.setTimeout(() => setIntroElapsed(true), MIN_INTRO_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  const dismissSplash = useCallback(() => {
+    if (splashDismissed.current) return;
+    splashDismissed.current = true;
+    setSplashExiting(true);
+    window.setTimeout(() => {
+      setSplashVisible(false);
+    }, 520);
+  }, []);
+
+  // Trigger smooth curtain reveal once both data AND intro choreography are ready
+  useEffect(() => {
+    if (!loading && !error && introElapsed) {
+      dismissSplash();
+    }
+  }, [loading, error, introElapsed, dismissSplash]);
 
   // Init Telegram WebApp
   useEffect(() => {
@@ -167,7 +199,6 @@ export const App: React.FC = () => {
         setCatalog(catData);
         setReviews(revData?.reviews ?? []);
 
-        // Deep-link to specific item if requested
         if (initial.itemId) {
           const found = catData.items.find((x) => x.id === initial.itemId);
           if (found) {
@@ -178,6 +209,7 @@ export const App: React.FC = () => {
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : 'Ошибка загрузки каталога');
+          setSplashVisible(false);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -264,7 +296,6 @@ export const App: React.FC = () => {
     return list;
   }, [maisonItems, category, selectedBrand, selectedSize, onlyMint, search, sortMode]);
 
-  // Cross-maison search hint when searching
   const crossSearchMatches = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return 0;
@@ -315,6 +346,8 @@ export const App: React.FC = () => {
   const handleToggleFavorite = useCallback(
     (id: string) => {
       hapticImpact('light');
+      setFavBump(true);
+      window.setTimeout(() => setFavBump(false), 380);
       setFavorites((prev) => {
         const exists = prev.includes(id);
         showToast(exists ? 'Убрано из избранного' : 'Добавлено в избранное');
@@ -327,6 +360,8 @@ export const App: React.FC = () => {
   const handleToggleCart = useCallback(
     (id: string) => {
       hapticSuccess();
+      setCartBump(true);
+      window.setTimeout(() => setCartBump(false), 400);
       setCart((prev) => {
         const exists = prev.includes(id);
         showToast(exists ? 'Убрано из корзины' : 'Добавлено в корзину');
@@ -357,20 +392,7 @@ export const App: React.FC = () => {
   }, []);
 
   const counts = catalog?.counts ?? { total: 0, casavillaro: 0, pantsbands: 0 };
-
-  if (loading) {
-    return (
-      <div className="splash-screen">
-        <div className="splash-card">
-          <CombinedMaisonBadge />
-          <div className="splash-loader">
-            <span />
-          </div>
-          <p>Загружаем актуальное наличие...</p>
-        </div>
-      </div>
-    );
-  }
+  const appRevealed = !splashVisible || splashExiting;
 
   if (error) {
     return (
@@ -391,495 +413,521 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="app-shell">
-      {/* Sticky Dual-Maison Brand Switcher Header */}
-      <header className="top-header">
-        <div className="maison-switcher" role="tablist" aria-label="Выбор проекта">
-          <div
-            className={`switcher-thumb ${maison === 'pantsbands' ? 'is-right' : 'is-left'}`}
-            aria-hidden="true"
-          />
+    <>
+      <EntranceSplash
+        visible={splashVisible}
+        exiting={splashExiting}
+        ready={!loading && Boolean(catalog)}
+        counts={catalog?.counts ?? null}
+        onSkip={dismissSplash}
+      />
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={maison === 'casavillaro'}
-            className={`switcher-btn ${maison === 'casavillaro' ? 'is-active' : ''}`}
-            onClick={() => handleSwitchMaison('casavillaro')}
-          >
-            <FleurDeLisIcon size={15} className="switcher-icon-cv" />
-            <span className="switcher-title-cv">CASA VILLARÓ</span>
-            <span className="switcher-count">{counts.casavillaro}</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={maison === 'pantsbands'}
-            className={`switcher-btn ${maison === 'pantsbands' ? 'is-active' : ''}`}
-            onClick={() => handleSwitchMaison('pantsbands')}
-          >
-            <img
-              src={
-                maison === 'pantsbands'
-                  ? './brand/pb-head-cream.webp'
-                  : './brand/pb-head-burgundy.webp'
-              }
-              alt=""
-              width={16}
-              height={16}
-              className="switcher-icon-pb"
-            />
-            <span className="switcher-title-pb">PANTS BANDS</span>
-            <span className="switcher-count">{counts.pantsbands}</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Main Content Area */}
-      <main className="main-content">
-        {activeTab === 'catalog' && (
-          <>
-            <MaisonHero
-              maison={maison}
-              itemCount={maisonItems.length}
-              otherCount={otherMaisonItems.length}
-              outerwearCount={categoryCounts.outerwear}
-              accessoriesCount={categoryCounts.accessories}
-              topsCount={categoryCounts.tops}
-              bottomsCount={categoryCounts.bottoms}
-              onQuickCategory={handleQuickCategory}
-              onSwitchMaison={(target) => handleSwitchMaison(target)}
+      <div className={`app-shell ${appRevealed ? 'is-revealed' : 'is-hidden-behind-splash'}`}>
+        {/* Sticky Dual-Maison Brand Switcher Header */}
+        <header className="top-header">
+          <div className="maison-switcher" role="tablist" aria-label="Выбор проекта">
+            <div
+              className={`switcher-thumb ${maison === 'pantsbands' ? 'is-right' : 'is-left'}`}
+              aria-hidden="true"
             />
 
-            {/* Sticky Search + Filters + Category Rail */}
-            <section id="catalog-controls" className="catalog-controls">
-              <div className="search-row">
-                <div className="search-input-wrap">
-                  <Search size={16} className="search-icon" />
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value);
-                      setVisibleLimit(24);
-                    }}
-                    placeholder={
-                      maison === 'casavillaro'
-                        ? 'Moncler, Prada, пуховик...'
-                        : 'Nike, худи, карго, размер...'
-                    }
-                    className="search-input"
-                  />
-                  {search && (
-                    <button
-                      type="button"
-                      className="search-clear"
-                      onClick={() => setSearch('')}
-                      aria-label="Очистить поиск"
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={maison === 'casavillaro'}
+              className={`switcher-btn ${maison === 'casavillaro' ? 'is-active' : ''}`}
+              onClick={() => handleSwitchMaison('casavillaro')}
+            >
+              <FleurDeLisIcon size={15} className="switcher-icon-cv" />
+              <span className="switcher-title-cv">CASA VILLARÓ</span>
+              <span className="switcher-count">{counts.casavillaro}</span>
+            </button>
 
-                <button
-                  type="button"
-                  className={`filter-trigger-btn ${activeFiltersCount > 0 ? 'has-active' : ''}`}
-                  onClick={() => {
-                    hapticSelect();
-                    setFilterOpen(true);
-                  }}
-                  aria-label="Фильтры"
-                >
-                  <SlidersHorizontal size={17} />
-                  {activeFiltersCount > 0 && (
-                    <span className="filter-badge">{activeFiltersCount}</span>
-                  )}
-                </button>
-              </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={maison === 'pantsbands'}
+              className={`switcher-btn ${maison === 'pantsbands' ? 'is-active' : ''}`}
+              onClick={() => handleSwitchMaison('pantsbands')}
+            >
+              <img
+                src={
+                  maison === 'pantsbands'
+                    ? './brand/pb-head-cream.webp'
+                    : './brand/pb-head-burgundy.webp'
+                }
+                alt=""
+                width={16}
+                height={16}
+                className="switcher-icon-pb"
+              />
+              <span className="switcher-title-pb">PANTS BANDS</span>
+              <span className="switcher-count">{counts.pantsbands}</span>
+            </button>
+          </div>
+        </header>
 
-              {/* Category Chips */}
-              <div className="category-rail" role="tablist">
-                {CAT_ORDER.filter((c) => c === 'all' || categoryCounts[c] > 0).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    className={`cat-chip ${category === cat ? 'is-active' : ''}`}
-                    onClick={() => {
-                      hapticSelect();
-                      setCategory(cat);
-                      setVisibleLimit(24);
-                    }}
-                  >
-                    <span>{CATEGORY_LABELS[cat]}</span>
-                    <span className="cat-chip-count">{categoryCounts[cat]}</span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Active Filter Pills Summary */}
-              {(selectedBrand || selectedSize || onlyMint || sortMode !== 'newest') && (
-                <div className="active-filters-bar">
-                  {selectedBrand && (
-                    <button
-                      type="button"
-                      className="active-pill"
-                      onClick={() => setSelectedBrand('')}
-                    >
-                      {selectedBrand} <X size={12} />
-                    </button>
-                  )}
-                  {selectedSize && (
-                    <button
-                      type="button"
-                      className="active-pill"
-                      onClick={() => setSelectedSize('')}
-                    >
-                      Размер: {selectedSize} <X size={12} />
-                    </button>
-                  )}
-                  {onlyMint && (
-                    <button
-                      type="button"
-                      className="active-pill"
-                      onClick={() => setOnlyMint(false)}
-                    >
-                      Только 10/10 <X size={12} />
-                    </button>
-                  )}
-                  {sortMode !== 'newest' && (
-                    <button
-                      type="button"
-                      className="active-pill"
-                      onClick={() => setSortMode('newest')}
-                    >
-                      {sortMode === 'price_asc' ? 'Дешевле' : 'Дороже'} <X size={12} />
-                    </button>
-                  )}
-                </div>
+        {/* Main Content Area */}
+        <main className="main-content">
+          {activeTab === 'catalog' && (
+            <div key={`tab-catalog-${maison}`} className="tab-transition">
+              {appRevealed && (
+                <MaisonHero
+                  maison={maison}
+                  itemCount={maisonItems.length}
+                  otherCount={otherMaisonItems.length}
+                  outerwearCount={categoryCounts.outerwear}
+                  accessoriesCount={categoryCounts.accessories}
+                  topsCount={categoryCounts.tops}
+                  bottomsCount={categoryCounts.bottoms}
+                  onQuickCategory={handleQuickCategory}
+                  onSwitchMaison={(target) => handleSwitchMaison(target)}
+                />
               )}
 
-              {/* Cross-Maison Search Discovery Banner */}
-              {crossSearchMatches > 0 && (
-                <button
-                  type="button"
-                  className="cross-search-banner"
-                  onClick={() => handleSwitchMaison(otherMaison, true)}
-                >
-                  <Sparkles size={15} />
-                  <span>
-                    В проекте{' '}
-                    <strong>
-                      {otherMaison === 'casavillaro' ? 'CASA VILLARÓ' : 'PANTS BANDS'}
-                    </strong>{' '}
-                    найдено ещё <strong>{crossSearchMatches}</strong> по запросу «{search.trim()}»
-                  </span>
-                  <ArrowRight size={14} />
-                </button>
-              )}
-            </section>
-
-            {/* Product Grid */}
-            <section className="catalog-section">
-              <div className="catalog-meta-row">
-                <span className="catalog-section-title">
-                  {maison === 'casavillaro' ? 'Витрина CASA VILLARÓ' : 'Наличие PANTS BANDS'}
-                </span>
-                <span className="catalog-section-count">
-                  {filteredItems.length} из {maisonItems.length}
-                </span>
-              </div>
-
-              {filteredItems.length === 0 ? (
-                <div className="empty-state">
-                  <p>По выбранным параметрам ничего не нашлось</p>
-                  <button type="button" className="secondary-btn" onClick={resetFilters}>
-                    Сбросить фильтры
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="products-grid">
-                    {filteredItems.slice(0, visibleLimit).map((item) => (
-                      <ProductCard
-                        key={item.id}
-                        item={item}
-                        isFavorite={favorites.includes(item.id)}
-                        inCart={cart.includes(item.id)}
-                        onOpen={(it) => {
-                          hapticSelect();
-                          setActiveItem(it);
-                        }}
-                        onToggleFavorite={handleToggleFavorite}
-                        onToggleCart={handleToggleCart}
-                      />
-                    ))}
+              {/* Search + Filters + Category Rail */}
+              <section id="catalog-controls" className="catalog-controls">
+                <div className="search-row">
+                  <div className="search-input-wrap">
+                    <Search size={16} className="search-icon" />
+                    <input
+                      type="search"
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setVisibleLimit(24);
+                      }}
+                      placeholder={
+                        maison === 'casavillaro'
+                          ? 'Moncler, Prada, пуховик...'
+                          : 'Nike, худи, карго, размер...'
+                      }
+                      className="search-input"
+                    />
+                    {search && (
+                      <button
+                        type="button"
+                        className="search-clear"
+                        onClick={() => setSearch('')}
+                        aria-label="Очистить поиск"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
                   </div>
 
-                  {visibleLimit < filteredItems.length && (
-                    <div className="load-more-wrap">
-                      <button
-                        type="button"
-                        className="load-more-btn"
-                        onClick={() => setVisibleLimit((n) => n + 24)}
-                      >
-                        Показать ещё ({filteredItems.length - visibleLimit})
-                      </button>
-                    </div>
-                  )}
-                </>
-              )}
-            </section>
-          </>
-        )}
+                  <button
+                    type="button"
+                    className={`filter-trigger-btn ${activeFiltersCount > 0 ? 'has-active' : ''}`}
+                    onClick={() => {
+                      hapticSelect();
+                      setFilterOpen(true);
+                    }}
+                    aria-label="Фильтры"
+                  >
+                    <SlidersHorizontal size={17} />
+                    {activeFiltersCount > 0 && (
+                      <span className="filter-badge">{activeFiltersCount}</span>
+                    )}
+                  </button>
+                </div>
 
-        {/* Favorites Tab */}
-        {activeTab === 'favorites' && (
-          <section className="tab-page">
-            <div className="tab-page-head">
-              <h2>Избранное</h2>
-              <span>{favoriteItems.length} поз.</span>
-            </div>
-            {favoriteItems.length === 0 ? (
-              <div className="empty-state">
-                <Heart size={32} className="empty-icon" />
-                <h3>Пока пусто</h3>
-                <p>Нажимайте на сердечко на карточках, чтобы сохранить вещи из обоих проектов</p>
-                <button
-                  type="button"
-                  className="apply-filter-btn"
-                  onClick={() => setActiveTab('catalog')}
-                >
-                  Перейти в каталог
-                </button>
-              </div>
-            ) : (
-              <div className="products-grid">
-                {favoriteItems.map((item) => (
-                  <ProductCard
-                    key={item.id}
-                    item={item}
-                    isFavorite
-                    inCart={cart.includes(item.id)}
-                    showMaisonTag
-                    onOpen={(it) => setActiveItem(it)}
-                    onToggleFavorite={handleToggleFavorite}
-                    onToggleCart={handleToggleCart}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* Cart Tab */}
-        {activeTab === 'cart' && (
-          <section className="tab-page">
-            <div className="tab-page-head">
-              <h2>Корзина</h2>
-              {cartItems.length > 0 && (
-                <button
-                  type="button"
-                  className="text-reset-btn"
-                  onClick={() => {
-                    hapticImpact('light');
-                    setCart([]);
-                  }}
-                >
-                  <Trash2 size={14} />
-                  <span>Очистить</span>
-                </button>
-              )}
-            </div>
-
-            {cartItems.length === 0 ? (
-              <div className="empty-state">
-                <ShoppingBag size={32} className="empty-icon" />
-                <h3>Корзина пуста</h3>
-                <p>
-                  Можно собрать вещи сразу из CASA VILLARÓ и PANTS BANDS и оформить единый заказ в
-                  один клик
-                </p>
-                <button
-                  type="button"
-                  className="apply-filter-btn"
-                  onClick={() => setActiveTab('catalog')}
-                >
-                  Смотреть наличие
-                </button>
-              </div>
-            ) : (
-              <div className="cart-layout">
-                <div className="cart-list">
-                  {cartItems.map((item) => (
-                    <div
-                      key={item.id}
-                      className="cart-row"
-                      onClick={() => setActiveItem(item)}
+                {/* Category Chips */}
+                <div className="category-rail" role="tablist">
+                  {CAT_ORDER.filter((c) => c === 'all' || categoryCounts[c] > 0).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      className={`cat-chip ${category === cat ? 'is-active' : ''}`}
+                      onClick={() => {
+                        hapticSelect();
+                        setCategory(cat);
+                        setVisibleLimit(24);
+                      }}
                     >
-                      <img src={`./${item.thumb}`} alt={item.title} className="cart-thumb" />
-                      <div className="cart-info">
-                        <span className={`cart-maison-label ${item.maison}`}>
-                          {item.maison === 'casavillaro' ? 'CASA VILLARÓ' : 'PANTS BANDS'}
-                        </span>
-                        <h4 className="cart-title">{item.title}</h4>
-                        <div className="cart-sub">
-                          <span>Размер: {item.size}</span>
-                          <span>·</span>
-                          <span>{item.condition.score}</span>
-                        </div>
-                        <div className="cart-price">{formatPrice(item.price)}</div>
-                      </div>
-                      <button
-                        type="button"
-                        className="cart-remove-btn"
-                        aria-label="Удалить из корзины"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleCart(item.id);
-                        }}
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
+                      <span>{CATEGORY_LABELS[cat]}</span>
+                      <span className="cat-chip-count">{categoryCounts[cat]}</span>
+                    </button>
                   ))}
                 </div>
 
-                <div className="cart-summary-card">
-                  <div className="cart-summary-row">
-                    <span>Позиций в заказе</span>
-                    <strong>{cartItems.length} шт.</strong>
+                {/* Active Filter Pills Summary */}
+                {(selectedBrand || selectedSize || onlyMint || sortMode !== 'newest') && (
+                  <div className="active-filters-bar">
+                    {selectedBrand && (
+                      <button
+                        type="button"
+                        className="active-pill"
+                        onClick={() => setSelectedBrand('')}
+                      >
+                        {selectedBrand} <X size={12} />
+                      </button>
+                    )}
+                    {selectedSize && (
+                      <button
+                        type="button"
+                        className="active-pill"
+                        onClick={() => setSelectedSize('')}
+                      >
+                        Размер: {selectedSize} <X size={12} />
+                      </button>
+                    )}
+                    {onlyMint && (
+                      <button
+                        type="button"
+                        className="active-pill"
+                        onClick={() => setOnlyMint(false)}
+                      >
+                        Только 10/10 <X size={12} />
+                      </button>
+                    )}
+                    {sortMode !== 'newest' && (
+                      <button
+                        type="button"
+                        className="active-pill"
+                        onClick={() => setSortMode('newest')}
+                      >
+                        {sortMode === 'price_asc' ? 'Дешевле' : 'Дороже'} <X size={12} />
+                      </button>
+                    )}
                   </div>
-                  <div className="cart-summary-row is-total">
-                    <span>Итого</span>
-                    <strong>{formatPrice(cartTotal)}</strong>
+                )}
+
+                {/* Cross-Maison Search Discovery Banner */}
+                {crossSearchMatches > 0 && (
+                  <button
+                    type="button"
+                    className="cross-search-banner"
+                    onClick={() => handleSwitchMaison(otherMaison, true)}
+                  >
+                    <Sparkles size={15} />
+                    <span>
+                      В проекте{' '}
+                      <strong>
+                        {otherMaison === 'casavillaro' ? 'CASA VILLARÓ' : 'PANTS BANDS'}
+                      </strong>{' '}
+                      найдено ещё <strong>{crossSearchMatches}</strong> по запросу «{search.trim()}»
+                    </span>
+                    <ArrowRight size={14} />
+                  </button>
+                )}
+              </section>
+
+              {/* Product Grid */}
+              <section className="catalog-section">
+                <div className="catalog-meta-row">
+                  <span className="catalog-section-title">
+                    {maison === 'casavillaro' ? 'Витрина CASA VILLARÓ' : 'Наличие PANTS BANDS'}
+                  </span>
+                  <span className="catalog-section-count">
+                    {filteredItems.length} из {maisonItems.length}
+                  </span>
+                </div>
+
+                {filteredItems.length === 0 ? (
+                  <div className="empty-state">
+                    <p>По выбранным параметрам ничего не нашлось</p>
+                    <button type="button" className="secondary-btn" onClick={resetFilters}>
+                      Сбросить фильтры
+                    </button>
                   </div>
-                  <p className="cart-summary-note">
-                    Заказ откроется в чате с менеджером @kishzaika с готовым списком вещей,
-                    размерами и ссылками.
+                ) : (
+                  <>
+                    <div
+                      key={`grid-${maison}-${category}-${selectedBrand}-${selectedSize}-${sortMode}`}
+                      className="products-grid"
+                    >
+                      {filteredItems.slice(0, visibleLimit).map((item, idx) => (
+                        <ProductCard
+                          key={item.id}
+                          item={item}
+                          index={idx}
+                          isFavorite={favorites.includes(item.id)}
+                          inCart={cart.includes(item.id)}
+                          onOpen={(it) => {
+                            hapticSelect();
+                            setActiveItem(it);
+                          }}
+                          onToggleFavorite={handleToggleFavorite}
+                          onToggleCart={handleToggleCart}
+                        />
+                      ))}
+                    </div>
+
+                    {visibleLimit < filteredItems.length && (
+                      <div className="load-more-wrap">
+                        <button
+                          type="button"
+                          className="load-more-btn"
+                          onClick={() => setVisibleLimit((n) => n + 24)}
+                        >
+                          Показать ещё ({filteredItems.length - visibleLimit})
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* Favorites Tab */}
+          {activeTab === 'favorites' && (
+            <section key="tab-favs" className="tab-page tab-transition">
+              <div className="tab-page-head">
+                <h2>Избранное</h2>
+                <span>{favoriteItems.length} поз.</span>
+              </div>
+              {favoriteItems.length === 0 ? (
+                <div className="empty-state">
+                  <Heart size={32} className="empty-icon" />
+                  <h3>Пока пусто</h3>
+                  <p>Нажимайте на сердечко на карточках, чтобы сохранить вещи из обоих проектов</p>
+                  <button
+                    type="button"
+                    className="apply-filter-btn"
+                    onClick={() => setActiveTab('catalog')}
+                  >
+                    Перейти в каталог
+                  </button>
+                </div>
+              ) : (
+                <div className="products-grid">
+                  {favoriteItems.map((item, idx) => (
+                    <ProductCard
+                      key={item.id}
+                      item={item}
+                      index={idx}
+                      isFavorite
+                      inCart={cart.includes(item.id)}
+                      showMaisonTag
+                      onOpen={(it) => setActiveItem(it)}
+                      onToggleFavorite={handleToggleFavorite}
+                      onToggleCart={handleToggleCart}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Cart Tab */}
+          {activeTab === 'cart' && (
+            <section key="tab-cart" className="tab-page tab-transition">
+              <div className="tab-page-head">
+                <h2>Корзина</h2>
+                {cartItems.length > 0 && (
+                  <button
+                    type="button"
+                    className="text-reset-btn"
+                    onClick={() => {
+                      hapticImpact('light');
+                      setCart([]);
+                    }}
+                  >
+                    <Trash2 size={14} />
+                    <span>Очистить</span>
+                  </button>
+                )}
+              </div>
+
+              {cartItems.length === 0 ? (
+                <div className="empty-state">
+                  <ShoppingBag size={32} className="empty-icon" />
+                  <h3>Корзина пуста</h3>
+                  <p>
+                    Можно собрать вещи сразу из CASA VILLARÓ и PANTS BANDS и оформить единый заказ в
+                    один клик
                   </p>
                   <button
                     type="button"
-                    className="modal-order-btn is-full"
-                    onClick={() => {
-                      hapticImpact('medium');
-                      openTelegramUrl(buildCartOrderUrl(cartItems));
-                    }}
+                    className="apply-filter-btn"
+                    onClick={() => setActiveTab('catalog')}
                   >
-                    <Send size={16} />
-                    <span>Оформить заказ у @kishzaika</span>
+                    Смотреть наличие
                   </button>
                 </div>
-              </div>
-            )}
-          </section>
+              ) : (
+                <div className="cart-layout">
+                  <div className="cart-list">
+                    {cartItems.map((item, idx) => (
+                      <div
+                        key={item.id}
+                        className="cart-row card-stagger"
+                        style={{ '--stagger-delay': `${idx * 45}ms` } as React.CSSProperties}
+                        onClick={() => setActiveItem(item)}
+                      >
+                        <img src={`./${item.thumb}`} alt={item.title} className="cart-thumb" />
+                        <div className="cart-info">
+                          <span className={`cart-maison-label ${item.maison}`}>
+                            {item.maison === 'casavillaro' ? 'CASA VILLARÓ' : 'PANTS BANDS'}
+                          </span>
+                          <h4 className="cart-title">{item.title}</h4>
+                          <div className="cart-sub">
+                            <span>Размер: {item.size}</span>
+                            <span>·</span>
+                            <span>{item.condition.score}</span>
+                          </div>
+                          <div className="cart-price">{formatPrice(item.price)}</div>
+                        </div>
+                        <button
+                          type="button"
+                          className="cart-remove-btn"
+                          aria-label="Удалить из корзины"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleCart(item.id);
+                          }}
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="cart-summary-card">
+                    <div className="cart-summary-row">
+                      <span>Позиций в заказе</span>
+                      <strong>{cartItems.length} шт.</strong>
+                    </div>
+                    <div className="cart-summary-row is-total">
+                      <span>Итого</span>
+                      <strong>{formatPrice(cartTotal)}</strong>
+                    </div>
+                    <p className="cart-summary-note">
+                      Заказ откроется в чате с менеджером @kishzaika с готовым списком вещей,
+                      размерами и ссылками.
+                    </p>
+                    <button
+                      type="button"
+                      className="modal-order-btn is-full has-shimmer"
+                      onClick={() => {
+                        hapticImpact('medium');
+                        openTelegramUrl(buildCartOrderUrl(cartItems));
+                      }}
+                    >
+                      <Send size={16} />
+                      <span>Оформить заказ у @kishzaika</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Info & Reviews Tab */}
+          {activeTab === 'info' && (
+            <div key="tab-info" className="tab-transition">
+              <InfoReviewsView reviews={reviews} counts={counts} />
+            </div>
+          )}
+        </main>
+
+        {/* Bottom Floating Navigation Bar */}
+        <nav className="bottom-nav" aria-label="Навигация">
+          <button
+            type="button"
+            className={`nav-item ${activeTab === 'catalog' ? 'is-active' : ''}`}
+            onClick={() => {
+              hapticSelect();
+              setActiveTab('catalog');
+            }}
+          >
+            <Store size={20} className="nav-svg" />
+            <span>Каталог</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-item ${activeTab === 'favorites' ? 'is-active' : ''}`}
+            onClick={() => {
+              hapticSelect();
+              setActiveTab('favorites');
+            }}
+          >
+            <span className={`nav-icon-wrap ${favBump ? 'is-bumping' : ''}`}>
+              <Heart size={20} className="nav-svg" />
+              {favorites.length > 0 && <span className="nav-badge">{favorites.length}</span>}
+            </span>
+            <span>Избранное</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-item ${activeTab === 'cart' ? 'is-active' : ''}`}
+            onClick={() => {
+              hapticSelect();
+              setActiveTab('cart');
+            }}
+          >
+            <span className={`nav-icon-wrap ${cartBump ? 'is-bumping' : ''}`}>
+              <ShoppingBag size={20} className="nav-svg" />
+              {cart.length > 0 && <span className="nav-badge">{cart.length}</span>}
+            </span>
+            <span>Корзина</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-item ${activeTab === 'info' ? 'is-active' : ''}`}
+            onClick={() => {
+              hapticSelect();
+              setActiveTab('info');
+            }}
+          >
+            <Info size={20} className="nav-svg" />
+            <span>Отзывы</span>
+          </button>
+        </nav>
+
+        {/* Product Detail Bottom Sheet */}
+        <ProductModal
+          item={activeItem}
+          isFavorite={activeItem ? favorites.includes(activeItem.id) : false}
+          inCart={activeItem ? cart.includes(activeItem.id) : false}
+          onClose={() => setActiveItem(null)}
+          onToggleFavorite={handleToggleFavorite}
+          onToggleCart={handleToggleCart}
+        />
+
+        {/* Advanced Filters Bottom Sheet */}
+        <FilterSheet
+          open={filterOpen}
+          brands={brandOptions}
+          sizes={sizeOptions}
+          selectedBrand={selectedBrand}
+          selectedSize={selectedSize}
+          onlyMint={onlyMint}
+          sortMode={sortMode}
+          resultCount={filteredItems.length}
+          onSelectBrand={(b) => {
+            hapticSelect();
+            setSelectedBrand(b);
+          }}
+          onSelectSize={(s) => {
+            hapticSelect();
+            setSelectedSize(s);
+          }}
+          onToggleMint={() => {
+            hapticSelect();
+            setOnlyMint((v) => !v);
+          }}
+          onSelectSort={(m) => {
+            hapticSelect();
+            setSortMode(m);
+          }}
+          onReset={resetFilters}
+          onClose={() => setFilterOpen(false)}
+        />
+
+        {/* Toast Notification */}
+        {toast && (
+          <div key={toast} className="toast-pill">
+            {toast}
+          </div>
         )}
-
-        {/* Info & Reviews Tab */}
-        {activeTab === 'info' && <InfoReviewsView reviews={reviews} counts={counts} />}
-      </main>
-
-      {/* Bottom Floating Navigation Bar */}
-      <nav className="bottom-nav" aria-label="Навигация">
-        <button
-          type="button"
-          className={`nav-item ${activeTab === 'catalog' ? 'is-active' : ''}`}
-          onClick={() => {
-            hapticSelect();
-            setActiveTab('catalog');
-          }}
-        >
-          <Store size={20} />
-          <span>Каталог</span>
-        </button>
-
-        <button
-          type="button"
-          className={`nav-item ${activeTab === 'favorites' ? 'is-active' : ''}`}
-          onClick={() => {
-            hapticSelect();
-            setActiveTab('favorites');
-          }}
-        >
-          <span className="nav-icon-wrap">
-            <Heart size={20} />
-            {favorites.length > 0 && <span className="nav-badge">{favorites.length}</span>}
-          </span>
-          <span>Избранное</span>
-        </button>
-
-        <button
-          type="button"
-          className={`nav-item ${activeTab === 'cart' ? 'is-active' : ''}`}
-          onClick={() => {
-            hapticSelect();
-            setActiveTab('cart');
-          }}
-        >
-          <span className="nav-icon-wrap">
-            <ShoppingBag size={20} />
-            {cart.length > 0 && <span className="nav-badge">{cart.length}</span>}
-          </span>
-          <span>Корзина</span>
-        </button>
-
-        <button
-          type="button"
-          className={`nav-item ${activeTab === 'info' ? 'is-active' : ''}`}
-          onClick={() => {
-            hapticSelect();
-            setActiveTab('info');
-          }}
-        >
-          <Info size={20} />
-          <span>Отзывы</span>
-        </button>
-      </nav>
-
-      {/* Product Detail Bottom Sheet */}
-      <ProductModal
-        item={activeItem}
-        isFavorite={activeItem ? favorites.includes(activeItem.id) : false}
-        inCart={activeItem ? cart.includes(activeItem.id) : false}
-        onClose={() => setActiveItem(null)}
-        onToggleFavorite={handleToggleFavorite}
-        onToggleCart={handleToggleCart}
-      />
-
-      {/* Advanced Filters Bottom Sheet */}
-      <FilterSheet
-        open={filterOpen}
-        brands={brandOptions}
-        sizes={sizeOptions}
-        selectedBrand={selectedBrand}
-        selectedSize={selectedSize}
-        onlyMint={onlyMint}
-        sortMode={sortMode}
-        resultCount={filteredItems.length}
-        onSelectBrand={(b) => {
-          hapticSelect();
-          setSelectedBrand(b);
-        }}
-        onSelectSize={(s) => {
-          hapticSelect();
-          setSelectedSize(s);
-        }}
-        onToggleMint={() => {
-          hapticSelect();
-          setOnlyMint((v) => !v);
-        }}
-        onSelectSort={(m) => {
-          hapticSelect();
-          setSortMode(m);
-        }}
-        onReset={resetFilters}
-        onClose={() => setFilterOpen(false)}
-      />
-
-      {/* Toast Notification */}
-      {toast && <div className="toast-pill">{toast}</div>}
-    </div>
+      </div>
+    </>
   );
 };
 

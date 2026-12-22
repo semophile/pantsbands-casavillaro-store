@@ -41,13 +41,30 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   onToggleCart,
 }) => {
   const [photoIdx, setPhotoIdx] = useState(0);
+  const [slideDir, setSlideDir] = useState<'next' | 'prev' | 'none'>('none');
+  const [dragX, setDragX] = useState(0);
   const [zoomed, setZoomed] = useState(false);
+  const [closing, setClosing] = useState(false);
   const touchStartX = useRef<number | null>(null);
+  const touchStartY = useRef<number | null>(null);
+  const isHorizontalSwipe = useRef(false);
 
   useEffect(() => {
     setPhotoIdx(0);
+    setSlideDir('none');
+    setDragX(0);
     setZoomed(false);
+    setClosing(false);
   }, [item?.id]);
+
+  const requestClose = () => {
+    if (closing) return;
+    setClosing(true);
+    window.setTimeout(() => {
+      onClose();
+      setClosing(false);
+    }, 210);
+  };
 
   useEffect(() => {
     if (!item) return;
@@ -56,10 +73,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (zoomed) setZoomed(false);
-        else onClose();
+        else requestClose();
       } else if (e.key === 'ArrowRight') {
+        setSlideDir('next');
         setPhotoIdx((i) => (i + 1) % item.photos.length);
       } else if (e.key === 'ArrowLeft') {
+        setSlideDir('prev');
         setPhotoIdx((i) => (i - 1 + item.photos.length) % item.photos.length);
       }
     };
@@ -68,32 +87,53 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
     };
-  }, [item, zoomed, onClose]);
+  }, [item, zoomed]);
 
   if (!item) return null;
 
   const totalPhotos = item.photos.length;
-  const activePhoto = `./${item.photos[Math.min(photoIdx, totalPhotos - 1)]}`;
+  const safeIdx = Math.min(photoIdx, totalPhotos - 1);
+  const activePhoto = `./${item.photos[safeIdx]}`;
 
   const goPrev = () => {
     hapticSelect();
+    setSlideDir('prev');
     setPhotoIdx((i) => (i - 1 + totalPhotos) % totalPhotos);
   };
 
   const goNext = () => {
     hapticSelect();
+    setSlideDir('next');
     setPhotoIdx((i) => (i + 1) % totalPhotos);
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (totalPhotos <= 1) return;
     touchStartX.current = e.touches[0].clientX;
+    touchStartY.current = e.touches[0].clientY;
+    isHorizontalSwipe.current = false;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (touchStartX.current === null || touchStartY.current === null || totalPhotos <= 1) return;
+    const dx = e.touches[0].clientX - touchStartX.current;
+    const dy = e.touches[0].clientY - touchStartY.current;
+    if (!isHorizontalSwipe.current && Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 8) {
+      isHorizontalSwipe.current = true;
+    }
+    if (isHorizontalSwipe.current) {
+      setDragX(Math.max(-120, Math.min(120, dx * 0.65)));
+    }
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
     if (touchStartX.current === null || totalPhotos <= 1) return;
     const dx = e.changedTouches[0].clientX - touchStartX.current;
     touchStartX.current = null;
-    if (Math.abs(dx) > 40) {
+    touchStartY.current = null;
+    isHorizontalSwipe.current = false;
+    setDragX(0);
+    if (Math.abs(dx) > 42) {
       if (dx < 0) goNext();
       else goPrev();
     }
@@ -102,12 +142,17 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const isCV = item.maison === 'casavillaro';
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div
+      className={`modal-backdrop ${closing ? 'is-closing' : ''}`}
+      onClick={requestClose}
+      role="dialog"
+      aria-modal="true"
+    >
       <div
-        className={`product-modal ${isCV ? 'modal-cv' : 'modal-pb'}`}
+        className={`product-modal ${isCV ? 'modal-cv' : 'modal-pb'} ${closing ? 'is-closing' : ''}`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Floating Close + Share Controls */}
+        {/* Top Floating Close + Brand Pill */}
         <div className="modal-topbar">
           <div className="modal-maison-pill">
             {isCV ? (
@@ -117,12 +162,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               </>
             ) : (
               <>
-                <img
-                  src="./brand/pb-head-burgundy.webp"
-                  alt=""
-                  width={16}
-                  height={16}
-                />
+                <img src="./brand/pb-head-burgundy.webp" alt="" width={16} height={16} />
                 <span>PANTS BANDS</span>
               </>
             )}
@@ -130,7 +170,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           <button
             type="button"
             className="modal-close-btn"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Закрыть"
           >
             <X size={20} />
@@ -138,16 +178,26 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         </div>
 
         <div className="modal-scroll">
-          {/* Interactive Swipe Photo Gallery */}
+          {/* Interactive Fluid Swipe Gallery */}
           <div
             className="modal-gallery"
             onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
           >
             <img
+              key={`${item.id}-${safeIdx}`}
               src={activePhoto}
-              alt={`${item.title} — фото ${photoIdx + 1}`}
-              className="modal-main-photo"
+              alt={`${item.title} — фото ${safeIdx + 1}`}
+              className={`modal-main-photo slide-${slideDir}`}
+              style={
+                dragX !== 0
+                  ? {
+                      transform: `translateX(${dragX}px) scale(${1 - Math.abs(dragX) * 0.0008})`,
+                      transition: 'none',
+                    }
+                  : undefined
+              }
               onClick={() => setZoomed(true)}
             />
 
@@ -179,7 +229,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   <ChevronRight size={20} />
                 </button>
                 <div className="gallery-counter">
-                  {photoIdx + 1} / {totalPhotos}
+                  {safeIdx + 1} / {totalPhotos}
                 </div>
               </>
             )}
@@ -192,9 +242,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 <button
                   key={ph}
                   type="button"
-                  className={`gallery-thumb ${idx === photoIdx ? 'is-active' : ''}`}
+                  className={`gallery-thumb ${idx === safeIdx ? 'is-active' : ''}`}
                   onClick={() => {
                     hapticSelect();
+                    setSlideDir(idx > safeIdx ? 'next' : 'prev');
                     setPhotoIdx(idx);
                   }}
                 >
@@ -317,7 +368,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
           <button
             type="button"
-            className="modal-order-btn"
+            className="modal-order-btn has-shimmer"
             onClick={() => {
               hapticImpact('medium');
               openTelegramUrl(buildSingleOrderUrl(item));
@@ -347,21 +398,19 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             <X size={24} />
           </button>
           <img
+            key={`zoom-${item.id}-${safeIdx}`}
             src={activePhoto}
             alt={item.title}
-            className="lightbox-img"
+            className={`lightbox-img slide-${slideDir}`}
             onClick={(e) => e.stopPropagation()}
           />
           {totalPhotos > 1 && (
-            <div
-              className="lightbox-controls"
-              onClick={(e) => e.stopPropagation()}
-            >
+            <div className="lightbox-controls" onClick={(e) => e.stopPropagation()}>
               <button type="button" onClick={goPrev} aria-label="Предыдущее">
                 <ChevronLeft size={22} />
               </button>
               <span>
-                {photoIdx + 1} / {totalPhotos}
+                {safeIdx + 1} / {totalPhotos}
               </span>
               <button type="button" onClick={goNext} aria-label="Следующее">
                 <ChevronRight size={22} />

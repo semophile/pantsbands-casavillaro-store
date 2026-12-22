@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Check, Heart, Plus } from 'lucide-react';
 import type { ProductItem } from '../types/catalog';
 import { formatPrice } from '../utils/telegram';
 
 interface ProductCardProps {
   item: ProductItem;
+  index?: number;
   isFavorite: boolean;
   inCart: boolean;
   showMaisonTag?: boolean;
@@ -15,6 +16,7 @@ interface ProductCardProps {
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   item,
+  index = 0,
   isFavorite,
   inCart,
   showMaisonTag = false,
@@ -22,18 +24,43 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onToggleFavorite,
   onToggleCart,
 }) => {
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const [favBurst, setFavBurst] = useState(false);
+  const [cartPop, setCartPop] = useState(false);
+
+  const staggerMs = Math.min(index, 11) * 38;
+
+  const handleFav = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!isFavorite) {
+      setFavBurst(true);
+      window.setTimeout(() => setFavBurst(false), 450);
+    }
+    onToggleFavorite(item.id);
+  };
+
+  const handleCart = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCartPop(true);
+    window.setTimeout(() => setCartPop(false), 360);
+    onToggleCart(item.id);
+  };
+
   return (
     <article
-      className={`product-card ${item.maison === 'casavillaro' ? 'card-cv' : 'card-pb'}`}
+      className={`product-card card-stagger ${item.maison === 'casavillaro' ? 'card-cv' : 'card-pb'}`}
+      style={{ '--stagger-delay': `${staggerMs}ms` } as React.CSSProperties}
       onClick={() => onOpen(item)}
     >
-      <div className="product-card-media">
+      <div className={`product-card-media ${imgLoaded ? 'is-loaded' : 'is-skeleton'}`}>
         <img
           src={`./${item.thumb}`}
           alt={item.title}
-          loading="lazy"
+          loading={index < 4 ? 'eager' : 'lazy'}
           decoding="async"
-          className="product-card-img"
+          onLoad={() => setImgLoaded(true)}
+          onError={() => setImgLoaded(true)}
+          className={`product-card-img ${imgLoaded ? 'is-visible' : ''}`}
         />
 
         {/* Top Badges */}
@@ -41,12 +68,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <span className="size-badge">{item.size}</span>
           <button
             type="button"
-            className={`icon-pill fav-btn ${isFavorite ? 'is-active' : ''}`}
+            className={`icon-pill fav-btn ${isFavorite ? 'is-active' : ''} ${favBurst ? 'is-bursting' : ''}`}
             aria-label={isFavorite ? 'Убрать из избранного' : 'В избранное'}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleFavorite(item.id);
-            }}
+            onClick={handleFav}
           >
             <Heart size={15} fill={isFavorite ? 'currentColor' : 'none'} />
           </button>
@@ -79,12 +103,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <span className="product-card-price">{formatPrice(item.price)}</span>
           <button
             type="button"
-            className={`quick-cart-btn ${inCart ? 'is-in-cart' : ''}`}
+            className={`quick-cart-btn ${inCart ? 'is-in-cart' : ''} ${cartPop ? 'is-popping' : ''}`}
             aria-label={inCart ? 'В корзине' : 'Добавить в корзину'}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleCart(item.id);
-            }}
+            onClick={handleCart}
           >
             {inCart ? <Check size={15} strokeWidth={2.5} /> : <Plus size={16} strokeWidth={2.4} />}
           </button>

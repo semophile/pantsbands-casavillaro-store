@@ -2307,3 +2307,860 @@ img {
   pointer-events: none;
   white-space: nowrap;
 }
+
+
+/* ==========================================================================
+   CINEMATIC ENTRANCE SPLASH & 60FPS LUXURY MOTION SYSTEM
+   ========================================================================== */
+
+/* App reveal behind splash (keep transform: none on revealed app-shell so fixed bottom-nav & modals stick to viewport) */
+.app-shell.is-hidden-behind-splash {
+  opacity: 0;
+}
+
+.app-shell.is-revealed {
+  opacity: 1;
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Fullscreen Velvet Burgundy Entrance Splash */
+.intro-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 34%, #820c24 0%, #580719 52%, #2c030c 100%);
+  color: #f5efe2;
+  transition:
+    opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.52s ease;
+}
+
+.intro-splash.is-exiting {
+  opacity: 0;
+  transform: translateY(-22px) scale(1.05);
+  filter: blur(8px);
+  pointer-events: none;
+}
+
+/* Ambient Breathing Glows */
+.intro-glow {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(56px);
+  animation: intro-breathe 3.6s ease-in-out infinite alternate;
+}
+
+.intro-glow-top {
+  width: 300px;
+  height: 300px;
+  top: -90px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(197, 164, 103, 0.24);
+}
+
+.intro-glow-bottom {
+  width: 280px;
+  height: 280px;
+  bottom: -110px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(165, 0, 33, 0.45);
+  animation-delay: 0.8s;
+}
+
+@keyframes intro-breathe {
+  from {
+    opacity: 0.55;
+    transform: translateX(-50%) scale(0.92);
+  }
+  to {
+    opacity: 0.95;
+    transform: translateX(-50%) scale(1.1);
+  }
+}
+
+/* Subtle Marble Columns Framing the Splash */
+.intro-col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  height: 100%;
+  width: 78px;
+  opacity: 0;
+  pointer-events: none;
+  filter: brightness(1.05) contrast(0.85);
+}
+
+.intro-col-left {
+  left: -18px;
+  animation: intro-col-in-left 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+}
+
+.intro-col-right {
+  right: -18px;
+  animation: intro-col-in-right 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+}
+
+@keyframes intro-col-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+  to {
+    opacity: 0.13;
+    transform: translateX(0);
+  }
+}
+
+@keyframes intro-col-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+  to {
+    opacity: 0.13;
+    transform: translateX(0);
+  }
+}
+
+/* Subtle Engraved Monstera Leaves in Splash Corners */
+.intro-leaf {
+  position: absolute;
+  width: 200px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.intro-leaf-tl {
+  top: -54px;
+  left: -58px;
+  animation: intro-leaf-tl-in 1s cubic-bezier(0.22, 1, 0.36, 1) 0.15s forwards;
+}
+
+.intro-leaf-br {
+  bottom: -54px;
+  right: -58px;
+  animation: intro-leaf-br-in 1s cubic-bezier(0.22, 1, 0.36, 1) 0.15s forwards;
+}
+
+@keyframes intro-leaf-tl-in {
+  from {
+    opacity: 0;
+    transform: translate(-20px, -20px) rotate(130deg) scale(0.85);
+  }
+  to {
+    opacity: 0.11;
+    transform: translate(0, 0) rotate(145deg) scale(1);
+  }
+}
+
+@keyframes intro-leaf-br-in {
+  from {
+    opacity: 0;
+    transform: translate(20px, 20px) rotate(-35deg) scale(0.85);
+  }
+  to {
+    opacity: 0.11;
+    transform: translate(0, 0) rotate(-20deg) scale(1);
+  }
+}
+
+/* Center Stage Convergence */
+.intro-stage {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
+}
+
+.intro-eyebrow {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: rgba(245, 239, 226, 0.78);
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(197, 164, 103, 0.38);
+  background: rgba(255, 255, 255, 0.06);
+  opacity: 0;
+  animation: intro-fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.05s forwards;
+}
+
+.intro-crest-lockup {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 18px 14px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(245, 239, 226, 0.18);
+  box-shadow:
+    0 20px 50px rgba(15, 2, 5, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.intro-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+}
+
+.intro-brand-cv {
+  animation: intro-converge-left 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+}
+
+.intro-brand-pb {
+  animation: intro-converge-right 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+}
+
+@keyframes intro-converge-left {
+  from {
+    opacity: 0;
+    transform: translateX(-22px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes intro-converge-right {
+  from {
+    opacity: 0;
+    transform: translateX(22px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.intro-emblem-circle {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(245, 239, 226, 0.16) 0%, rgba(245, 239, 226, 0.04) 100%);
+  border: 1px solid rgba(197, 164, 103, 0.45);
+  color: #f5efe2;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+}
+
+.intro-pb-head {
+  object-fit: contain;
+}
+
+.intro-name-cv {
+  font-family: var(--font-serif-caps);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #fffdf9;
+  white-space: nowrap;
+}
+
+.intro-name-pb {
+  font-family: var(--font-street);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: #fffdf9;
+  white-space: nowrap;
+}
+
+.intro-sub-cv,
+.intro-sub-pb {
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
+  color: rgba(245, 239, 226, 0.65);
+  white-space: nowrap;
+}
+
+.intro-x-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  animation: intro-x-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 0.38s forwards;
+}
+
+.intro-x-line {
+  width: 1px;
+  height: 22px;
+  background: linear-gradient(180deg, transparent, rgba(197, 164, 103, 0.7), transparent);
+}
+
+.intro-x-mark {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-style: italic;
+  color: #dfbe7f;
+  line-height: 1;
+}
+
+@keyframes intro-x-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-45deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.intro-script-line {
+  font-family: var(--font-script);
+  font-size: 23px;
+  color: rgba(245, 239, 226, 0.92);
+  letter-spacing: 0.02em;
+  opacity: 0;
+  animation: intro-fade-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.45s forwards;
+}
+
+@keyframes intro-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Silk Progress Bar */
+.intro-progress-wrap {
+  width: 256px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  animation: intro-fade-up 0.5s ease 0.52s forwards;
+}
+
+.intro-progress-bar {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(245, 239, 226, 0.16);
+  overflow: hidden;
+}
+
+.intro-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 78%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #b89558 0%, #f5efe2 55%, #dfbe7f 100%);
+  animation: intro-fill-grow 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.intro-progress-bar.is-complete .intro-progress-fill {
+  width: 100%;
+  transition: width 0.35s ease;
+}
+
+@keyframes intro-fill-grow {
+  0% {
+    width: 0%;
+  }
+  65% {
+    width: 76%;
+  }
+  100% {
+    width: 96%;
+  }
+}
+
+.intro-status-text {
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  color: rgba(245, 239, 226, 0.76);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Hero Choreographed Entrances (Columns, Crest Sheen, Monstera, Gorilla)
+   ========================================================================== */
+.hero-animate-cv {
+  animation: hero-surface-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-animate-cv .palazzo-col-left {
+  animation: col-slide-left 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+
+.hero-animate-cv .palazzo-col-right {
+  animation: col-slide-right 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+
+.hero-animate-cv .hero-palazzo-arch {
+  animation: arch-reveal 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+@keyframes hero-surface-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes col-slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes col-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes arch-reveal {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+}
+
+/* Subtle Golden Sheen over CASA VILLARÓ Crest */
+.hero-crest-wrap {
+  position: relative;
+  display: inline-flex;
+  overflow: hidden;
+  border-radius: 36px;
+}
+
+.hero-crest-wrap::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  left: -80%;
+  width: 55%;
+  height: 140%;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 248, 232, 0.55) 50%,
+    transparent 80%
+  );
+  transform: skewX(-20deg);
+  animation: crest-sheen 4.8s ease-in-out 0.9s infinite;
+  pointer-events: none;
+}
+
+@keyframes crest-sheen {
+  0%,
+  72% {
+    left: -80%;
+    opacity: 0;
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    left: 140%;
+    opacity: 0;
+  }
+}
+
+/* PANTS BANDS Hero Choreography */
+.hero-animate-pb {
+  animation: hero-surface-in 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-animate-pb .pb-hero-leaf-left {
+  animation: leaf-left-in 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+
+.hero-animate-pb .pb-hero-leaf-right {
+  animation: leaf-right-in 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+
+@keyframes leaf-left-in {
+  from {
+    opacity: 0;
+    transform: translate(-24px, 18px) rotate(4deg) scale(0.86);
+  }
+  to {
+    opacity: 0.16;
+    transform: translate(0, 0) rotate(18deg) scale(1);
+  }
+}
+
+@keyframes leaf-right-in {
+  from {
+    opacity: 0;
+    transform: translate(24px, -18px) rotate(-170deg) scale(0.86);
+  }
+  to {
+    opacity: 0.16;
+    transform: translate(0, 0) rotate(-155deg) scale(1);
+  }
+}
+
+/* Shared Hero Element Stagger */
+.hero-stagger-1 {
+  animation: intro-fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+
+.hero-stagger-2 {
+  animation: hero-emblem-pop 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+
+.hero-stagger-3 {
+  animation: intro-fade-up 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+}
+
+.hero-stagger-4 {
+  animation: intro-fade-up 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.29s both;
+}
+
+@keyframes hero-emblem-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ==========================================================================
+   Spring Switcher, Tab Transitions & Staggered Product Cards
+   ========================================================================== */
+.switcher-thumb {
+  transition: transform 0.42s cubic-bezier(0.34, 1.38, 0.64, 1), background 0.32s ease;
+}
+
+.tab-transition {
+  animation: tab-enter 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes tab-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Product Card Staggered Entrance */
+.card-stagger {
+  animation: card-rise 0.46s cubic-bezier(0.22, 1, 0.36, 1) var(--stagger-delay, 0ms) both;
+}
+
+@keyframes card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Smooth Shimmer Skeleton & Photo Fade-In */
+.product-card-media.is-skeleton::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    var(--bg-subtle) 15%,
+    color-mix(in srgb, var(--bg-elevated) 85%, transparent) 45%,
+    var(--bg-subtle) 75%
+  );
+  background-size: 220% 100%;
+  animation: shimmer-wave 1.3s ease-in-out infinite;
+}
+
+@keyframes shimmer-wave {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.product-card-img {
+  opacity: 0;
+  transform: scale(1.03);
+  transition: opacity 0.38s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.product-card-img.is-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@media (hover: hover) {
+  .product-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-md);
+  }
+  .product-card:hover .product-card-img.is-visible {
+    transform: scale(1.045);
+  }
+}
+
+/* Tactile Heart Pop + Expanding Ring */
+.fav-btn {
+  position: relative;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease;
+}
+
+.fav-btn.is-bursting {
+  animation: heart-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.fav-btn.is-bursting::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid #a50021;
+  animation: ring-burst 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes heart-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.36);
+  }
+  72% {
+    transform: scale(0.9);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ring-burst {
+  from {
+    opacity: 0.85;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
+/* Quick Cart Button Pop */
+.quick-cart-btn.is-popping {
+  animation: cart-btn-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes cart-btn-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.26);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Bottom Nav Icon Bounce & Badge Bump */
+.nav-item.is-active .nav-svg {
+  animation: nav-pop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes nav-pop {
+  0% {
+    transform: scale(0.88) translateY(1px);
+  }
+  55% {
+    transform: scale(1.16) translateY(-2px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+.nav-icon-wrap.is-bumping {
+  animation: badge-bump 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes badge-bump {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.26) translateY(-2px);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* ==========================================================================
+   Modal Fluid Swipe Slides, Smooth Close & Luxury Order CTA Shimmer
+   ========================================================================== */
+.modal-backdrop.is-closing {
+  animation: fade-out 0.21s ease forwards;
+}
+
+.product-modal.is-closing {
+  animation: slide-down 0.21s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes slide-down {
+  to {
+    transform: translateY(48px);
+    opacity: 0;
+  }
+}
+
+.modal-main-photo.slide-next {
+  animation: photo-slide-next 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal-main-photo.slide-prev {
+  animation: photo-slide-prev 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes photo-slide-next {
+  from {
+    opacity: 0.45;
+    transform: translateX(26px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes photo-slide-prev {
+  from {
+    opacity: 0.45;
+    transform: translateX(-26px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+/* Luxury Silk Shimmer on Order CTA Button */
+.modal-order-btn.has-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.modal-order-btn.has-shimmer::after {
+  content: '';
+  position: absolute;
+  top: -10%;
+  left: -75%;
+  width: 50%;
+  height: 120%;
+  background: linear-gradient(
+    110deg,
+    transparent 15%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 85%
+  );
+  transform: skewX(-20deg);
+  animation: cta-shimmer 4.2s ease-in-out 1s infinite;
+  pointer-events: none;
+}
+
+@keyframes cta-shimmer {
+  0%,
+  68% {
+    left: -75%;
+  }
+  100% {
+    left: 135%;
+  }
+}
+
+/* Toast Spring Pop */
+.toast-pill {
+  animation: toast-spring 0.34s cubic-bezier(0.34, 1.45, 0.64, 1) both;
+}
+
+@keyframes toast-spring {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+/* Respect Reduced Motion Accessibility Preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -28,7 +28,7 @@ export const MaisonHero: React.FC<MaisonHeroProps> = ({
 }) => {
   if (maison === 'casavillaro') {
     return (
-      <section className="hero-palazzo" aria-label="CASA VILLARÓ ITALIA">
+      <section key="hero-cv" className="hero-palazzo hero-animate-cv" aria-label="CASA VILLARÓ ITALIA">
         {/* Classical Renaissance Arch Backdrop */}
         <div className="hero-palazzo-arch" aria-hidden="true" />
         <div className="hero-palazzo-pediment" aria-hidden="true" />
@@ -38,18 +38,20 @@ export const MaisonHero: React.FC<MaisonHeroProps> = ({
         <ClassicalMarbleColumn side="right" className="palazzo-col palazzo-col-right" />
 
         <div className="hero-palazzo-content">
-          <div className="hero-eyebrow">
+          <div className="hero-eyebrow hero-stagger-1">
             <ShieldCheck size={12} />
             <span>ТОЛЬКО ОРИГИНАЛ · ITALIA</span>
           </div>
 
-          <CasaVillaroCrest className="hero-cv-crest" />
+          <div className="hero-crest-wrap hero-stagger-2">
+            <CasaVillaroCrest className="hero-cv-crest" />
+          </div>
 
-          <p className="hero-palazzo-lead">
+          <p className="hero-palazzo-lead hero-stagger-3">
             Отборные итальянские пуховики и люкс: Moncler, Prada, Hermès, Gucci, Fendi, Burberry
           </p>
 
-          <div className="hero-stats-row">
+          <div className="hero-stats-row hero-stagger-4">
             <span className="hero-stat-pill">
               <strong>{itemCount}</strong> в наличии
             </span>
@@ -95,7 +97,11 @@ export const MaisonHero: React.FC<MaisonHeroProps> = ({
   }
 
   return (
-    <section className="hero-pantsbands" aria-label="PANTS BANDS Vintage Online Second">
+    <section
+      key="hero-pb"
+      className="hero-pantsbands hero-animate-pb"
+      aria-label="PANTS BANDS Vintage Online Second"
+    >
       {/* Official Brandbook Engraved Monstera Leaves */}
       <img
         src="./brand/pb-monstera-cream.webp"
@@ -111,7 +117,7 @@ export const MaisonHero: React.FC<MaisonHeroProps> = ({
       />
 
       <div className="hero-pb-content">
-        <div className="hero-pb-eyebrow">
+        <div className="hero-pb-eyebrow hero-stagger-1">
           <Sparkles size={13} />
           <span>VINTAGE ONLINE SECOND · 8.2K+</span>
         </div>
@@ -119,16 +125,16 @@ export const MaisonHero: React.FC<MaisonHeroProps> = ({
         <img
           src="./brand/pb-gorilla-cream.webp"
           alt="PANTS BANDS"
-          className="hero-pb-gorilla"
+          className="hero-pb-gorilla hero-stagger-2"
         />
 
-        <p className="hero-pb-slogan">Pants that say it all</p>
+        <p className="hero-pb-slogan hero-stagger-3">Pants that say it all</p>
 
-        <p className="hero-pb-lead">
+        <p className="hero-pb-lead hero-stagger-3">
           Архивный винтаж 90-х и 00-х: Nike, Adidas, Ralph Lauren, Lacoste, Diesel, TNF, Arc&apos;teryx
         </p>
 
-        <div className="hero-pb-actions">
+        <div className="hero-pb-actions hero-stagger-4">
           <span className="hero-pb-stat">
             <strong>{itemCount}</strong> в наличии
           </span>
