@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""
-Sync live product catalog & reviews from public Telegram channels:
-  - @casavillaro (CASA VILLARÓ — Italian luxury, Moncler, Prada, etc.)
-  - @pantsbandsavailability (Full stock — PANTS BANDS + luxury items)
-  - @pantsbandsreviews (Customer reviews with photos)
+"""Builds the catalog from the public Telegram channels.
 
-Outputs optimized WebP images (420px thumbs + 960px gallery) and clean JSON
-into public/data/ and public/media/ for instant CDN loading.
+  @casavillaro              Casa Villaró
+  @pantsbandsavailability   everything in stock, both houses
+  @pantsbandsreviews        customer reviews
+
+Writes public/data/*.json and public/media/**. Sorting and naming rules are in
+taxonomy.py.
 """
 
 from __future__ import annotations
@@ -14,9 +14,10 @@ from __future__ import annotations
 import concurrent.futures
 import io
 import json
-import os
 import re
 import shutil
+import statistics
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,12 +25,15 @@ from typing import Any
 
 import requests
 from bs4 import BeautifulSoup
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageMath, ImageOps, ImageStat
+
+from taxonomy import CV, PB, build_items
 
 ROOT = Path(__file__).resolve().parent.parent
-PUBLIC_DIR = ROOT / "public"
-DATA_DIR = PUBLIC_DIR / "data"
-MEDIA_DIR = PUBLIC_DIR / "media"
+DATA_DIR = ROOT / "public" / "data"
+MEDIA_DIR = ROOT / "public" / "media"
+ITEMS_DIR = MEDIA_DIR / "items"
+REVIEWS_DIR = MEDIA_DIR / "reviews"
 
 HEADERS = {
     "User-Agent": (
@@ -38,239 +42,19 @@ HEADERS = {
     )
 }
 
-SOLD_RE = re.compile(r"ПРОДАНО|SOLD\s*OUT|БРОНЬ|ПРОДАН\b", re.I)
+# Below this the channels were most likely not read properly, so the previous
+# version of the site must stay online instead of an empty one.
+MIN_ITEMS = 25
 
-LUXURY_BRANDS = {
-    "MONCLER",
-    "PRADA",
-    "HERMÈS",
-    "GUCCI",
-    "BURBERRY",
-    "FENDI",
-    "GIVENCHY",
-    "ACNE STUDIOS",
-    "MAISON MARGIELA",
-    "BOGNER",
-    "MICHAEL KORS",
-    "LORO PIANA",
-    "BRUNELLO CUCINELLI",
-    "STONE ISLAND",
-    "BOTTEGA VENETA",
-    "VALENTINO",
-    "VERSACE",
-    "DOLCE & GABBANA",
-    "SAINT LAURENT",
-    "BALENCIAGA",
-    "DIOR",
-    "LOUIS VUITTON",
-    "CHANEL",
-}
+# Tile colours; the same values are used in src/styles (--tile).
+TILE = {PB: (243, 239, 224), CV: (241, 240, 238)}
+CARD_SIZE = (480, 600)
+CARD_FILE = "card-v2.webp"
 
-BRAND_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"\bMONCLER\b", re.I), "MONCLER"),
-    (re.compile(r"\bPRADA\b", re.I), "PRADA"),
-    (re.compile(r"\bHERM[EÈ]S\b", re.I), "HERMÈS"),
-    (re.compile(r"\bGUCCI\b", re.I), "GUCCI"),
-    (re.compile(r"\bBURBERRY\b", re.I), "BURBERRY"),
-    (re.compile(r"\bFENDI\b", re.I), "FENDI"),
-    (re.compile(r"\bG[IE]VENCHY\b", re.I), "GIVENCHY"),
-    (re.compile(r"\bACNE\s*STUDIOS\b", re.I), "ACNE STUDIOS"),
-    (re.compile(r"\bMAISON\s*MARGIELA\b|\bMARGIELA\b", re.I), "MAISON MARGIELA"),
-    (re.compile(r"\bBOGNER\b", re.I), "BOGNER"),
-    (re.compile(r"\bMICHAEL\s*KORS\b", re.I), "MICHAEL KORS"),
-    (re.compile(r"\bSTONE\s*ISLAND\b", re.I), "STONE ISLAND"),
-    (re.compile(r"\bC\.?P\.?\s*COMPANY\b", re.I), "C.P. COMPANY"),
-    (re.compile(r"\bTHE\s*NORTH\s*FACE\b|\bTNF\b", re.I), "THE NORTH FACE"),
-    (re.compile(r"\bARC'?TERYX\b", re.I), "ARC'TERYX"),
-    (re.compile(r"\bPOLO\s*RALPH\s*LAUREN\b|\bRALPH\s*LAUREN\b", re.I), "RALPH LAUREN"),
-    (re.compile(r"\bTOMMY\s*HILFIGER\b", re.I), "TOMMY HILFIGER"),
-    (re.compile(r"\bLACOSTE\b", re.I), "LACOSTE"),
-    (re.compile(r"\bADIDAS\b|\bYEEZY\b", re.I), "ADIDAS"),
-    (re.compile(r"\bNIKE\b|\bAIR\s*JORDAN\b|\bJORDAN\b", re.I), "NIKE"),
-    (re.compile(r"\bREEBOK\b", re.I), "REEBOK"),
-    (re.compile(r"\bDIESEL\b", re.I), "DIESEL"),
-    (re.compile(r"\bELLESSE\b", re.I), "ELLESSE"),
-    (re.compile(r"\bJACK\s*WOLFSKIN\b", re.I), "JACK WOLFSKIN"),
-    (re.compile(r"\bOAKLEY\b", re.I), "OAKLEY"),
-    (re.compile(r"\bSCH[OŐÖ]FFEL\b", re.I), "SCHÖFFEL"),
-    (re.compile(r"\bKARL\s*LAGERFELD\b", re.I), "KARL LAGERFELD"),
-    (re.compile(r"\bKARL\s*KANI\b", re.I), "KARL KANI"),
-    (re.compile(r"\bDICKIES\b", re.I), "DICKIES"),
-    (re.compile(r"\bKITH\b", re.I), "KITH"),
-    (re.compile(r"\bZARA\b", re.I), "ZARA"),
-    (re.compile(r"\bCARHARTT\b", re.I), "CARHARTT"),
-    (re.compile(r"\bSTUSSY\b", re.I), "STÜSSY"),
-    (re.compile(r"\bSUPREME\b", re.I), "SUPREME"),
-    (re.compile(r"\bNEW\s*BALANCE\b", re.I), "NEW BALANCE"),
-    (re.compile(r"\bPATAGONIA\b", re.I), "PATAGONIA"),
-    (re.compile(r"\bCOLUMBIA\b", re.I), "COLUMBIA"),
-    (re.compile(r"\bFRED\s*PERRY\b", re.I), "FRED PERRY"),
-    (re.compile(r"\bCHAMPION\b", re.I), "CHAMPION"),
-    (re.compile(r"\bBW\s*SPORT\b", re.I), "BW SPORT"),
-    (re.compile(r"\bKOSMO[\s-]*LUPO\b", re.I), "KOSMO-LUPO"),
-]
+RUDE_RE = re.compile(r"охер|хуй|хуе|хуё|бля|пизд|[её]бан|ебат", re.I)
 
 
-def detect_brand(title: str) -> str:
-    for pat, label in BRAND_PATTERNS:
-        if pat.search(title):
-            return label
-    return "VINTAGE"
-
-
-def detect_category(title: str, maison: str) -> str:
-    t = title.upper()
-    # Accessories first (e.g., "пуховой шарф" contains "пухов"!)
-    if re.search(
-        r"ШАПК|БИНИ|УШАНК|ШАРФ|ШАЛЬ|ПЕРЧАТК|РЕМЕН|СУМК|РЮКЗАК|КЕПК|ПАНАМ|BEANIE|SCARF|SHAWL|GLOVE|CAP|BAG|HAT|BELT",
-        t,
-    ):
-        return "accessories"
-    # Shoes
-    if re.search(
-        r"SNEAKER|TRAINER|YEEZY|JORDAN|БОТИНК|КРОССОВК|ОБУВ|BOOTS|SHOE|LOAFER|DERBY|MOC|DUNK",
-        t,
-    ):
-        return "shoes"
-    # Bottoms
-    if re.search(
-        r"\bPANTS\b|\bJEANS\b|CARGO|ШТАН|ДЖИНС|БРЮК|ШОРТ|TROUSER|SHORT|SWEATPANT|КОСТЮМ",
-        t,
-    ):
-        return "bottoms"
-    # Outerwear (puffers, down jackets, vests, windbreakers, parkas, bombers, blazers, ponchos, coats)
-    if re.search(
-        r"PUFFER|DOWN|JACKET|GIUBBOTTO|BOMBER|PARKA|WINDBREAKER|BLAZER|VEST|COAT|PONCHO|ПУХОВИК|КУРТК|ЖИЛЕТ|ПАЛЬТО|ПЛАЩ|ВЕТРОВК|БОМБЕР|ОЛИМПИЙК|OLYMPIC|TRACKSUIRT|TRACK\s*JACKET|GAMME\s*BLEU|GAMME\s*ROUGE|MAYA|HIMALAYA|EVEREST|CLUNY|MILLAIS|MATELOT|GRENOBLE|LINEA\s*ROSSA",
-        t,
-    ):
-        return "outerwear"
-    # Tops (hoodies, sweatshirts, sweaters, knits, shirts, t-shirts, polos, zips)
-    if re.search(
-        r"HOODIE|HODDIE|SWEATSHIRT|SWEATHIRT|SWEATER|KNIT|SHIRT|T-SHIRT|POLO|ZIP|FLEECE|PULLOVER|CREWNECK|ХУДИ|СВИТШОТ|СВИТЕР|КОФТ|РУБАШК|ФУТБОЛК|ЛОНГСЛИВ|ТОЛСТОВК|ЗИПК",
-        t,
-    ):
-        return "tops"
-    return "outerwear" if maison == "casavillaro" else "tops"
-
-
-def extract_price(txt: str) -> int | None:
-    m = re.search(r"ЦЕНА[^0-9OОoо\n]{0,8}([0-9OОoо\s\.,]+)\s*₽?", txt, re.I)
-    if not m:
-        m = re.search(r"([0-9OОoо][0-9OОoо\s]{2,})\s*₽", txt)
-    if not m:
-        return None
-    raw = re.sub(r"[OОoо]", "0", m.group(1))
-    digits = re.sub(r"[^0-9]", "", raw)
-    if not digits:
-        return None
-    val = int(digits)
-    if val < 300 or val > 2_000_000:
-        return None
-    return val
-
-
-def extract_title(txt: str) -> str:
-    lines = [
-        l.strip("•·—- \t\u200b\ufeff")
-        for l in txt.splitlines()
-        if l.strip("•·—- \t\u200b\ufeff")
-    ]
-    if not lines:
-        return ""
-    first = lines[0]
-    first = re.sub(r"•?\s*Размер.*$", "", first, flags=re.I).strip()
-    # Strip trailing decorative emojis while keeping text clean
-    first = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", first).strip()
-    first = re.sub(r"\s{2,}", " ", first).strip(" •|-")
-    # Fix common typos cleanly only for display readability? Keep faithful to store naming, fix obvious double spaces
-    return first
-
-
-def extract_size(txt: str) -> tuple[str, str]:
-    m = re.search(r"Размер[:\s-]*([^\n•‼️❌]+)", txt, re.I)
-    if not m:
-        return ("ONE SIZE", "ONE SIZE")
-    raw = m.group(1).strip(" •:-—\t")
-    raw = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", raw).strip()
-    raw = re.sub(r"\s+", " ", raw)
-    if not raw or len(raw) > 28:
-        raw = raw[:28].strip() if raw else "ONE SIZE"
-    u = raw.upper()
-    if re.search(r"ONE[\s/]*SIZE|OS\b|УНИВЕРСАЛ", u):
-        return ("ONE SIZE", "ONE SIZE")
-    if re.search(r"\b(3[5-9]|4[0-7])\s*(EUR|EU|RU|US)?\b", u) and not re.search(
-        r"W\d{2}", u
-    ):
-        return (raw, "Обувь")
-    for sg in ("XXL", "2XL", "XL", "XS", "L", "M", "S"):
-        if re.search(rf"\b{sg}\b", u):
-            return (raw, "XXL" if sg == "2XL" else sg)
-    # Numeric Moncler sizes 0..5
-    nm = re.search(r"\b([0-6])\b", u)
-    if nm:
-        map_m = {"0": "XS", "1": "S", "2": "M", "3": "L", "4": "XL", "5": "XXL", "6": "XXL"}
-        return (raw, map_m.get(nm.group(1), "M"))
-    return (raw, "Другой")
-
-
-def extract_condition(txt: str) -> dict[str, Any]:
-    score = "10/10"
-    note = "Без нюансов"
-    m = re.search(r"Состояние[:\s-]*(\d+\s*/\s*10)", txt, re.I)
-    if m:
-        score = re.sub(r"\s+", "", m.group(1))
-    nm = re.search(r"\(([^)\n]{3,60})\)", txt)
-    if nm:
-        cand = nm.group(1).strip()
-        if re.search(r"нюанс|идеал|нов|сост|дефект|следы|без", cand, re.I):
-            note = cand.replace("Без-нюансов", "Без нюансов")
-    elif score.startswith("10"):
-        note = "Без нюансов"
-    elif score.startswith("9"):
-        note = "Отличное состояние"
-    is_mint = score.startswith("10") or "без нюанс" in note.lower() or "идеал" in note.lower()
-    return {"score": score, "note": note, "isMint": is_mint}
-
-
-def extract_model_info(txt: str) -> dict[str, str] | None:
-    info: dict[str, str] = {}
-    mh = re.search(r"Рост\s+модели[:\s—-]*(\d{2,3}\s*см)", txt, re.I)
-    mw = re.search(r"Вес\s+модели[:\s—-]*(\d{2,3}\s*кг)", txt, re.I)
-    ms = re.search(r"Размер\s+модели[:\s—-]*([A-Za-z0-9/+\-\s]{1,12})", txt, re.I)
-    if mh:
-        info["height"] = re.sub(r"\s+", " ", mh.group(1).strip())
-    if mw:
-        info["weight"] = re.sub(r"\s+", " ", mw.group(1).strip())
-    if ms:
-        sz = ms.group(1).splitlines()[0].strip(" —-•")
-        if sz:
-            info["size"] = sz
-    return info or None
-
-
-def extract_measurements(txt: str) -> list[dict[str, str]]:
-    m = re.search(r"ЗАМЕРЫ[:\s]*([\s\S]+?)(?:ОФОРМИТЬ\s+ЗАКАЗ|ВСЕ\s+НАЛИЧИЕ|ОБРАТНАЯ\s+СВЯЗЬ|‼️|$)", txt, re.I)
-    if not m:
-        return []
-    block = m.group(1)
-    # Normalize inline dashes into newlines so single-line posts also parse cleanly
-    # Example: "— Длина Шапки — 28 см — Ширина на выходе— 24 см"
-    cleaned = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF↙️📏]+", "", block)
-    # Match pairs of "<label> — <number> см"
-    pairs = re.findall(
-        r"[—–\-•\n]\s*([А-ЯЁA-Za-z][А-ЯЁа-яёA-Za-z0-9\s\(\)/,\.]{2,42}?)\s*[—–\-:]+\s*(\d{1,3}(?:[.,/–-]\d{1,3})?\s*см)",
-        "\n" + cleaned,
-    )
-    out: list[dict[str, str]] = []
-    seen_labels: set[str] = set()
-    for lbl, val in pairs:
-        lbl_c = re.sub(r"\s+", " ", lbl).strip(" —-•:")
-        val_c = re.sub(r"\s+", " ", val).strip()
-        key = lbl_c.lower()
-        if lbl_c and val_c and key not in seen_labels:
-            seen_labels.add(key)
-            out.append({"label": lbl_c, "value": val_c})
-    return out
+# --- Telegram -----------------------------------------------------------------
 
 
 def fetch_channel_posts(channel: str, max_pages: int = 45) -> list[dict[str, Any]]:
@@ -278,337 +62,310 @@ def fetch_channel_posts(channel: str, max_pages: int = 45) -> list[dict[str, Any
     seen: set[int] = set()
     posts: list[dict[str, Any]] = []
     before: int | None = None
-
     session = requests.Session()
     session.headers.update(HEADERS)
 
     for _ in range(max_pages):
-        u = url if not before else f"{url}?before={before}"
         resp = None
         for attempt in range(3):
             try:
-                resp = session.get(u, timeout=20)
+                resp = session.get(url if not before else f"{url}?before={before}", timeout=20)
                 if resp.status_code == 200:
                     break
-            except Exception:
+            except requests.RequestException:
                 time.sleep(1.0 * (attempt + 1))
         if not resp or resp.status_code != 200:
             break
 
-        soup = BeautifulSoup(resp.text, "html.parser")
-        wraps = soup.select(".tgme_widget_message_wrap")
-        if not wraps:
-            break
-
         ids: list[int] = []
-        for w in wraps:
-            msg = w.select_one(".tgme_widget_message")
-            if not msg or not msg.get("data-post"):
+        for msg in BeautifulSoup(resp.text, "html.parser").select(".tgme_widget_message[data-post]"):
+            data_post = str(msg.get("data-post"))
+            tail = data_post.split("/")[-1]
+            if not tail.isdigit():
                 continue
-            dp = str(msg.get("data-post"))
-            try:
-                pid = int(dp.split("/")[-1])
-            except ValueError:
-                continue
+            pid = int(tail)
             ids.append(pid)
             if pid in seen:
                 continue
             seen.add(pid)
 
-            txt_el = msg.select_one(".tgme_widget_message_text")
-            txt = txt_el.get_text("\n", strip=True) if txt_el else ""
-            photo_urls: list[str] = []
-            for ph in msg.select(".tgme_widget_message_photo_wrap"):
-                st = str(ph.get("style", ""))
-                mm = re.search(r"url\(['\"]?([^'\")]+)['\"]?\)", st)
-                if mm:
-                    photo_urls.append(mm.group(1))
-            t_el = msg.select_one("time")
-            dt = str(t_el.get("datetime", "")) if t_el else ""
+            reply = msg.select_one("a.tgme_widget_message_reply")
+            reply_m = re.search(r"/(\d+)(?:\?|$)", str(reply.get("href", ""))) if reply else None
+            bodies = [b for b in msg.select(".tgme_widget_message_text") if not (reply and reply in b.parents)]
+            photos = [
+                m.group(1)
+                for ph in msg.select(".tgme_widget_message_photo_wrap")
+                if (m := re.search(r"url\(['\"]?([^'\")]+)['\"]?\)", str(ph.get("style", ""))))
+            ]
+            time_el = msg.select_one("time[datetime]")
             posts.append(
                 {
                     "channel": channel,
                     "id": pid,
-                    "post": dp,
-                    "photos": photo_urls,
-                    "date": dt,
-                    "text": txt,
+                    "post": data_post,
+                    "photos": photos,
+                    "date": str(time_el.get("datetime", "")) if time_el else "",
+                    "text": bodies[0].get_text("\n", strip=True) if bodies else "",
+                    "replyTo": int(reply_m.group(1)) if reply_m else None,
                 }
             )
 
-        if not ids:
+        if not ids or min(ids) <= 1 or before == min(ids):
             break
-        min_id = min(ids)
-        if before == min_id or min_id <= 1:
-            break
-        before = min_id
+        before = min(ids)
 
     posts.sort(key=lambda x: x["id"], reverse=True)
     return posts
 
 
-def download_and_optimize_photo(
-    url: str, full_path: Path, thumb_path: Path | None = None
-) -> bool:
-    if full_path.exists() and (thumb_path is None or thumb_path.exists()):
+# --- Photos -------------------------------------------------------------------
+
+
+def download_photo(url: str, path: Path) -> bool:
+    if path.exists():
         return True
-    full_path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     for attempt in range(3):
         try:
             r = requests.get(url, headers=HEADERS, timeout=20)
-            if r.status_code != 200 or not r.content:
-                time.sleep(0.5 * (attempt + 1))
-                continue
-            im = Image.open(io.BytesIO(r.content))
-            im = ImageOps.exif_transpose(im).convert("RGB")
-
-            # Save full (max 920px)
-            full_im = im.copy()
-            full_im.thumbnail((920, 1150), Image.Resampling.LANCZOS)
-            full_im.save(full_path, "WEBP", quality=78, method=5)
-
-            # Save fast grid thumb (max 420px)
-            if thumb_path is not None:
-                th_im = im.copy()
-                th_im.thumbnail((420, 525), Image.Resampling.LANCZOS)
-                th_im.save(thumb_path, "WEBP", quality=74, method=5)
-            return True
+            if r.status_code == 200 and r.content:
+                im = ImageOps.exif_transpose(Image.open(io.BytesIO(r.content))).convert("RGB")
+                im.thumbnail((920, 1150), Image.Resampling.LANCZOS)
+                im.save(path, "WEBP", quality=78, method=5)
+                return True
         except Exception:
-            time.sleep(0.6 * (attempt + 1))
+            pass
+        time.sleep(0.6 * (attempt + 1))
     return False
 
 
-def parse_item(post: dict[str, Any], force_maison: str | None = None) -> dict[str, Any] | None:
-    txt = post["text"]
-    if not txt or not post["photos"]:
+def backdrop(im: Image.Image) -> Image.Image | None:
+    """Smooth estimate of the plain backdrop, or None for lifestyle shots."""
+    n = 48
+    small = im.resize((n, n), Image.Resampling.BOX)
+    px = small.load()
+    corners = []
+    for cx, cy in ((0, 0), (n - 6, 0), (0, n - 6), (n - 6, n - 6)):
+        patch = [px[x, y] for x in range(cx, cx + 6) for y in range(cy, cy + 6)]
+        corners.append(tuple(int(statistics.median(p[c] for p in patch)) for c in range(3)))
+    if min(min(c) for c in corners) < 135 or max(max(c) - min(c) for c in corners) > 48:
         return None
-    if SOLD_RE.search(txt):
+    if max(max(c[k] for c in corners) - min(c[k] for c in corners) for k in range(3)) > 62:
         return None
-    if "ЦЕНА" not in txt.upper() and "₽" not in txt:
-        return None
-    price = extract_price(txt)
-    if not price:
-        return None
-    title = extract_title(txt)
-    if not title or len(title) < 4:
-        return None
-    # Filter out announcement / greeting posts
-    if re.search(r"доброе\s+утро|анонс|аукцион|привет\b", title, re.I):
-        return None
-
-    brand = detect_brand(title)
-    if force_maison:
-        maison = force_maison
-    else:
-        maison = "casavillaro" if brand in LUXURY_BRANDS else "pantsbands"
-
-    size, size_group = extract_size(txt)
-    category = detect_category(title, maison)
-    condition = extract_condition(txt)
-    model_info = extract_model_info(txt)
-    measurements = extract_measurements(txt)
-
-    prefix = "cv" if post["channel"].lower() == "casavillaro" else "pb"
-    item_id = f"{prefix}-{post['id']}"
-
-    return {
-        "id": item_id,
-        "postId": post["id"],
-        "sourceChannel": post["channel"],
-        "maison": maison,
-        "title": title,
-        "brand": brand,
-        "category": category,
-        "price": price,
-        "size": size,
-        "sizeGroup": size_group,
-        "condition": condition,
-        "modelInfo": model_info,
-        "measurements": measurements,
-        "rawPhotos": post["photos"][:7],
-        "telegramUrl": f"https://t.me/{post['post']}",
-        "date": post["date"],
-    }
+    grad = Image.new("RGB", (2, 2))
+    grad.putdata(corners)
+    grad = grad.resize((n, n), Image.Resampling.BILINEAR)
+    g = grad.load()
+    ring = [(x, y) for x in range(n) for y in range(n) if x < 3 or y < 3 or x > n - 4 or y > n - 4]
+    near = sum(1 for x, y in ring if max(abs(px[x, y][c] - g[x, y][c]) for c in range(3)) < 30)
+    return grad.resize(im.size, Image.Resampling.BICUBIC) if near / len(ring) > 0.8 else None
 
 
-def norm_dedupe_key(item: dict[str, Any]) -> str:
-    t = re.sub(r"[^a-zа-яё0-9]+", "", item["title"].lower())
-    s = re.sub(r"[^a-zа-яё0-9]+", "", item["size"].lower())
-    return f"{t}|{s}|{item['price']}"
-
-
-def main() -> None:
-    print("Fetching @casavillaro...")
-    cv_posts = fetch_channel_posts("casavillaro", max_pages=35)
-    print(f"  -> {len(cv_posts)} posts")
-
-    print("Fetching @pantsbandsavailability...")
-    pb_posts = fetch_channel_posts("pantsbandsavailability", max_pages=45)
-    print(f"  -> {len(pb_posts)} posts")
-
-    print("Fetching @pantsbandsreviews...")
-    rev_posts = fetch_channel_posts("pantsbandsreviews", max_pages=4)
-    print(f"  -> {len(rev_posts)} posts")
-
-    items: list[dict[str, Any]] = []
-    seen_keys: set[str] = set()
-
-    # 1. Parse @casavillaro first (authoritative luxury maison)
-    for p in cv_posts:
-        it = parse_item(p, force_maison="casavillaro")
-        if not it:
+def drop_specks(mask: Image.Image) -> Image.Image:
+    """Keeps the garment (or a pair of them) and removes small leftovers."""
+    w, h = mask.size
+    data = bytearray(mask.tobytes())
+    label = [0] * (w * h)
+    sizes = [0]
+    for start in range(w * h):
+        if data[start] < 128 or label[start]:
             continue
-        k = norm_dedupe_key(it)
-        if k in seen_keys:
-            continue
-        seen_keys.add(k)
-        items.append(it)
+        sizes.append(0)
+        n = len(sizes) - 1
+        label[start] = n
+        stack = [start]
+        while stack:
+            i = stack.pop()
+            sizes[n] += 1
+            x = i % w
+            for j, inside in ((i - 1, x > 0), (i + 1, x < w - 1), (i - w, i >= w), (i + w, i < w * (h - 1))):
+                if inside and data[j] >= 128 and not label[j]:
+                    label[j] = n
+                    stack.append(j)
+    limit = max(sizes) * 0.12
+    return Image.frombytes("L", (w, h), bytes(255 if n and sizes[n] >= limit else 0 for n in label))
 
-    # 2. Parse @pantsbandsavailability (deduplicate against casavillaro & reposts)
-    for p in pb_posts:
-        it = parse_item(p, force_maison=None)
-        if not it:
-            continue
-        k = norm_dedupe_key(it)
-        if k in seen_keys:
-            continue
-        seen_keys.add(k)
-        items.append(it)
 
-    # Sort each maison newest first
-    items.sort(key=lambda x: (x["date"], x["postId"]), reverse=True)
+def garment_mask(flat: Image.Image, tile: tuple[int, int, int]) -> tuple[Image.Image, tuple[int, int, int, int]] | None:
+    """Everything that is not connected to the picture border through backdrop."""
+    w = 260
+    size = (w, round(flat.height * w / flat.width))
+    diff = ImageChops.difference(flat.resize(size, Image.Resampling.BOX), Image.new("RGB", size, tile))
+    r, g, b = diff.split()
+    d = ImageChops.lighter(ImageChops.lighter(r, g), b)
+    dp = d.load()
+    ring = sorted(dp[x, y] for x in range(size[0]) for y in range(size[1]) if x < 14 or y < 14 or x > size[0] - 15 or y > size[1] - 15)
+    thr = max(16, ring[int(len(ring) * 0.9)] + 10)
+    if thr > 58:
+        return None
+    m = d.point([255 if v > thr else 0 for v in range(256)]).filter(ImageFilter.MedianFilter(5))
+    m = m.filter(ImageFilter.MaxFilter(5))
+    padded = Image.new("L", (size[0] + 2, size[1] + 2), 0)
+    padded.paste(m, (1, 1))
+    ImageDraw.floodfill(padded, (0, 0), 128)
+    solid = padded.point([0 if v == 128 else 255 for v in range(256)]).filter(ImageFilter.MinFilter(5))
+    solid = solid.filter(ImageFilter.MedianFilter(9)).crop((1, 1, size[0] + 1, size[1] + 1))
+    solid = drop_specks(solid)
+    box = solid.getbbox()
+    if not box:
+        return None
+    # White knitwear on a white backdrop: a cut-out would eat the edges.
+    if ImageStat.Stat(flat.resize(size, Image.Resampling.BOX).convert("L"), solid).mean[0] > 196:
+        return None
+    area = sum(solid.histogram()[200:]) / (size[0] * size[1])
+    if not 0.07 < area < 0.8:
+        return None
+    k = flat.width / size[0]
+    full = tuple(round(v * k) for v in box)
+    soft = solid.filter(ImageFilter.MaxFilter(3)).resize(flat.size, Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(2.2))
+    return soft, full  # type: ignore[return-value]
 
-    cv_count = sum(1 for x in items if x["maison"] == "casavillaro")
-    pb_count = sum(1 for x in items if x["maison"] == "pantsbands")
-    print(f"Unique active items: total={len(items)} | CASA VILLARO={cv_count} | PANTS BANDS={pb_count}")
 
-    # Download & optimize all product images in parallel
-    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
-    items_media_dir = MEDIA_DIR / "items"
-    items_media_dir.mkdir(parents=True, exist_ok=True)
+def make_card(src: Path, dst: Path, tile: tuple[int, int, int]) -> bool:
+    """Grid picture: same tile colour and same garment scale for every item."""
+    try:
+        im = Image.open(src).convert("RGB")
+        w, h = CARD_SIZE
+        bg = backdrop(im)
+        found = None
+        if bg is not None:
+            # Lift the backdrop to the tile colour; everything lighter melts into it.
+            flat = Image.merge(
+                "RGB",
+                [
+                    ImageMath.lambda_eval(
+                        lambda a, t=tile[c]: a["convert"](a["min"](a["float"](a["v"]) * t / (a["b"] * 0.95), t), "L"),
+                        v=band,
+                        b=bg_band,
+                    )
+                    for c, (band, bg_band) in enumerate(zip(im.split(), bg.split()))
+                ],
+            )
+            found = garment_mask(flat, tile)
+        if found is None:
+            fit = ImageOps.fit(im, CARD_SIZE, Image.Resampling.LANCZOS, centering=(0.5, 0.45))
+            fit.save(dst, "WEBP", quality=78, method=5)
+            return True
 
-    active_dirs: set[str] = set()
-    tasks: list[tuple[str, Path, Path | None, str, int]] = []
+        soft, box = found
+        # Inside the garment keep the colours of the photo, only slightly lighter.
+        gain = min(1.12, 236 / max(1.0, ImageStat.Stat(bg.convert("L")).mean[0]))
+        honest = im.point([min(255, round(v * gain)) for v in range(256)] * 3)
+        core = soft.resize((260, round(im.height * 260 / im.width))).filter(ImageFilter.MinFilter(7))
+        core = core.resize(im.size, Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(5))
+        flat = Image.composite(honest, flat, core)
+        flat = Image.composite(flat, Image.new("RGB", flat.size, tile), soft)
+        pad = 6
+        box = (max(0, box[0] - pad), max(0, box[1] - pad), min(im.width, box[2] + pad), min(im.height, box[3] + pad))
+        cut = flat.crop(box)
+        scale = min(w * 0.86 / cut.width, h * 0.8 / cut.height)
+        cut = cut.resize((max(1, round(cut.width * scale)), max(1, round(cut.height * scale))), Image.Resampling.LANCZOS)
+        card = Image.new("RGB", CARD_SIZE, tile)
+        card.paste(cut, ((w - cut.width) // 2, (h - cut.height) // 2))
+        card.save(dst, "WEBP", quality=80, method=5)
+        return True
+    except Exception as e:
+        print(f"  card failed for {src.parent.name}: {e}")
+        return False
 
-    for it in items:
-        item_dir = items_media_dir / it["id"]
-        active_dirs.add(it["id"])
-        for idx, url in enumerate(it["rawPhotos"]):
-            full_p = item_dir / f"{idx}.webp"
-            thumb_p = (item_dir / "thumb.webp") if idx == 0 else None
-            tasks.append((url, full_p, thumb_p, it["id"], idx))
 
-    # Reviews (latest 14 textual reviews with photos)
-    reviews: list[dict[str, Any]] = []
-    reviews_media_dir = MEDIA_DIR / "reviews"
-    reviews_media_dir.mkdir(parents=True, exist_ok=True)
-    rev_tasks: list[tuple[str, Path, str]] = []
-    active_rev_files: set[str] = set()
+def is_cutout(card: Path, tile: tuple[int, int, int]) -> bool:
+    im = Image.open(card).convert("RGB")
+    corners = [im.getpixel((x, y)) for x in (3, im.width - 4) for y in (3, im.height - 4)]
+    return all(max(abs(p[c] - tile[c]) for c in range(3)) < 8 for p in corners)
 
-    for p in rev_posts:
+
+# --- Build --------------------------------------------------------------------
+
+
+def pick_reviews(posts: list[dict[str, Any]], limit: int = 14) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for p in posts:
         txt = re.sub(r"\s+", " ", p["text"]).strip()
-        if len(txt) < 18:
+        if len(txt) < 18 or re.search(r"Будем ждать каждого", txt, re.I) or RUDE_RE.search(txt):
             continue
-        if re.search(r"Будем ждать каждого", txt, re.I):
-            continue
-        rid = f"rev-{p['id']}"
-        photo_rel = None
-        if p["photos"]:
-            fname = f"{rid}.webp"
-            active_rev_files.add(fname)
-            rev_tasks.append((p["photos"][0], reviews_media_dir / fname, rid))
-            photo_rel = f"media/reviews/{fname}"
-        reviews.append(
+        out.append(
             {
-                "id": rid,
+                "id": f"rev-{p['id']}",
                 "text": txt,
-                "date": p["date"][:10] if p["date"] else "",
-                "photo": photo_rel,
+                "date": p["date"][:10],
+                "photo": p["photos"][0] if p["photos"] else None,
                 "telegramUrl": f"https://t.me/{p['post']}",
             }
         )
-        if len(reviews) >= 14:
+        if len(out) == limit:
             break
+    return out
 
-    print(f"Optimizing {len(tasks)} product photos + {len(rev_tasks)} review photos to WebP...")
-    ok_map: dict[tuple[str, int], bool] = {}
 
-    def _run_item_task(t: tuple[str, Path, Path | None, str, int]) -> tuple[str, int, bool]:
-        url, full_p, thumb_p, iid, idx = t
-        ok = download_and_optimize_photo(url, full_p, thumb_p)
-        return (iid, idx, ok)
+def main() -> int:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+        casa, stock, rev_posts = ex.map(
+            lambda a: fetch_channel_posts(*a),
+            [("casavillaro", 35), ("pantsbandsavailability", 45), ("pantsbandsreviews", 4)],
+        )
+    print(f"Posts: casavillaro={len(casa)} availability={len(stock)} reviews={len(rev_posts)}")
 
-    def _run_rev_task(t: tuple[str, Path, str]) -> tuple[str, bool]:
-        url, out_p, rid = t
-        ok = download_and_optimize_photo(url, out_p, None)
-        return (rid, ok)
+    items = build_items(casa, stock)
+    reviews = pick_reviews(rev_posts)
+    if len(items) < MIN_ITEMS:
+        print(f"Only {len(items)} items parsed, keeping the published version")
+        return 1
 
+    jobs = [(url, ITEMS_DIR / it["id"] / f"{i}.webp") for it in items for i, url in enumerate(it["rawPhotos"])]
+    jobs += [(r["photo"], REVIEWS_DIR / f"{r['id']}.webp") for r in reviews if r["photo"]]
     with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
-        for iid, idx, ok in ex.map(_run_item_task, tasks):
-            ok_map[(iid, idx)] = ok
-        rev_ok = dict(ex.map(_run_rev_task, rev_tasks))
+        ok = {path for (_, path), good in zip(jobs, ex.map(lambda j: download_photo(*j), jobs)) if good}
+    print(f"Photos: {len(ok)}/{len(jobs)}")
 
-    # Build final clean catalog payload
-    final_items: list[dict[str, Any]] = []
+    def build_card(it: dict[str, Any]) -> bool:
+        src, card = ITEMS_DIR / it["id"] / "0.webp", ITEMS_DIR / it["id"] / CARD_FILE
+        return card.exists() or (src in ok and make_card(src, card, TILE[it["maison"]]))
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+        has_card = dict(zip([it["id"] for it in items], ex.map(build_card, items)))
+
+    final: list[dict[str, Any]] = []
     for it in items:
-        photos: list[str] = []
-        for idx in range(len(it["rawPhotos"])):
-            if ok_map.get((it["id"], idx)):
-                photos.append(f"media/items/{it['id']}/{idx}.webp")
+        folder = ITEMS_DIR / it["id"]
+        raw = it.pop("rawPhotos")
+        photos = [f"media/items/{it['id']}/{i}.webp" for i in range(len(raw)) if folder / f"{i}.webp" in ok]
         if not photos:
             continue
-        thumb_path = items_media_dir / it["id"] / "thumb.webp"
-        thumb = f"media/items/{it['id']}/thumb.webp" if thumb_path.exists() else photos[0]
-        clean = {k: v for k, v in it.items() if k != "rawPhotos"}
-        clean["thumb"] = thumb
-        clean["photos"] = photos
-        final_items.append(clean)
+        it["card"] = f"media/items/{it['id']}/{CARD_FILE}" if has_card[it["id"]] else photos[0]
+        it["photos"] = photos
+        it["cut"] = has_card[it["id"]] and is_cutout(folder / CARD_FILE, TILE[it["maison"]])
+        final.append(it)
 
-    # Filter reviews whose photo failed
     for r in reviews:
-        if r["photo"] and not rev_ok.get(r["id"], False):
-            r["photo"] = None
+        path = REVIEWS_DIR / f"{r['id']}.webp"
+        r["photo"] = f"media/reviews/{path.name}" if path in ok else None
 
-    # Clean up obsolete item media folders
-    if items_media_dir.exists():
-        for child in items_media_dir.iterdir():
-            if child.is_dir() and child.name not in active_dirs:
-                shutil.rmtree(child, ignore_errors=True)
-    if reviews_media_dir.exists():
-        for child in reviews_media_dir.iterdir():
-            if child.is_file() and child.name not in active_rev_files:
+    keep = {it["id"] for it in final}
+    for child in ITEMS_DIR.iterdir():
+        if child.is_dir() and child.name not in keep:
+            shutil.rmtree(child, ignore_errors=True)
+    for child in ITEMS_DIR.glob("*/thumb.webp"):
+        child.unlink(missing_ok=True)
+    keep_reviews = {f"{r['id']}.webp" for r in reviews}
+    if REVIEWS_DIR.exists():
+        for child in REVIEWS_DIR.iterdir():
+            if child.name not in keep_reviews:
                 child.unlink(missing_ok=True)
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    catalog_payload = {
-        "updatedAt": datetime.now(timezone.utc).isoformat(),
-        "counts": {
-            "total": len(final_items),
-            "casavillaro": sum(1 for x in final_items if x["maison"] == "casavillaro"),
-            "pantsbands": sum(1 for x in final_items if x["maison"] == "pantsbands"),
-        },
-        "items": final_items,
-    }
-    with open(DATA_DIR / "catalog.json", "w", encoding="utf-8") as f:
-        json.dump(catalog_payload, f, ensure_ascii=False, separators=(",", ":"))
-
-    with open(DATA_DIR / "reviews.json", "w", encoding="utf-8") as f:
-        json.dump(
-            {"updatedAt": catalog_payload["updatedAt"], "reviews": reviews},
-            f,
-            ensure_ascii=False,
-            separators=(",", ":"),
+    now = datetime.now(timezone.utc).isoformat()
+    counts = {m: sum(1 for x in final if x["maison"] == m) for m in (PB, CV)}
+    for name, payload in (
+        ("catalog.json", {"updatedAt": now, "counts": {"total": len(final), **counts}, "items": final}),
+        ("reviews.json", {"updatedAt": now, "reviews": reviews}),
+    ):
+        (DATA_DIR / name).write_text(
+            json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
         )
-
-    # Calculate total media size
-    total_bytes = sum(p.stat().st_size for p in MEDIA_DIR.rglob("*") if p.is_file())
-    print(
-        f"DONE! Saved {len(final_items)} items "
-        f"(CASA VILLARO: {catalog_payload['counts']['casavillaro']}, "
-        f"PANTS BANDS: {catalog_payload['counts']['pantsbands']}), "
-        f"{len(reviews)} reviews. Total WebP media: {total_bytes / (1024*1024):.1f} MB"
-    )
+    print(f"Done: {len(final)} items {counts}, {len(reviews)} reviews")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

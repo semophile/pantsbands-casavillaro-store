@@ -1,0 +1,158 @@
+/* --- Pants Bands hero ------------------------------------------------------ */
+.pb-hero { position: relative; padding: 0 var(--pad) 26px; overflow: hidden; background: radial-gradient(120% 74% at 52% 33%, #a50021 0, #85051f 42%, #5a0012 100%); }
+.pb-stage { position: relative; height: min(88vw, 420px); }
+.pb-gorilla {
+  position: absolute; left: 50%; bottom: 7%; width: min(82vw, 390px); height: auto; color: #f3efe0;
+  transform: translateX(-50%); transform-origin: 50% 100%; animation: gorilla-in 1.05s var(--ease) both;
+}
+.leaf { position: absolute; pointer-events: none; user-select: none; height: auto; }
+.pb-stage .leaf { transform-origin: 82% 62%; animation: leaf-in 1.4s var(--ease) both; }
+.leaf-a { --r: 20deg; width: 78%; right: -24%; top: -14%; }
+.pb-stage .leaf-b { --r: 118deg; width: 74%; right: -31%; bottom: -80%; transform-origin: 50% 50%; animation-delay: 0.08s !important; }
+.leaf-c { --r: -62deg; width: 46%; left: -15%; top: -7%; opacity: 0.75; animation-delay: 0.14s !important; }
+@keyframes leaf-in {
+  from { opacity: 0; transform: rotate(calc(var(--r) - 34deg)) scale(0.72); }
+  to { transform: rotate(var(--r)) scale(1); }
+}
+/* Four heavy steps into the frame */
+@keyframes gorilla-in {
+  0% { transform: translateX(-86%) rotate(0deg); opacity: 0; }
+  18% { transform: translateX(-77%) rotate(-1.6deg); opacity: 1; }
+  38% { transform: translateX(-67%) rotate(1.2deg); }
+  58% { transform: translateX(-58%) rotate(-0.9deg); }
+  78% { transform: translateX(-51.5%) rotate(0.5deg); }
+  100% { transform: translateX(-50%) rotate(0deg); }
+}
+.pb-hero h1 { position: relative; font-size: clamp(56px, 17.4vw, 92px); line-height: 0.84; }
+.pb-hero p { position: relative; max-width: 34ch; margin: 14px 0 20px; font-size: 17px; color: #f6d5d6; }
+.pb-hero .btn { position: relative; }
+
+/* --- Casa Villaró hero ----------------------------------------------------- */
+.cv-hero { padding-top: 18px; text-align: center; overflow: hidden; }
+.cv-crest { width: 122px; height: auto; margin: 0 auto; }
+.cv-hero h1 { margin: 12px var(--pad) 0; font-size: clamp(38px, 11.4vw, 60px); }
+.cv-hero p { margin: 6px var(--pad) 18px; color: var(--ink-2); font-size: 17px; }
+
+.loggia {
+  --bay: min(66vw, 310px);
+  display: flex; align-items: flex-start; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
+  padding: 0 calc((100% - var(--bay)) / 2) 20px;
+}
+.loggia::-webkit-scrollbar, .rail::-webkit-scrollbar, .chips::-webkit-scrollbar, .gallery::-webkit-scrollbar { display: none; }
+.loggia-bay { position: relative; flex: 0 0 var(--bay); min-width: 0; scroll-snap-align: center; text-align: center; }
+.loggia-brand { display: block; margin-top: 16px; font: 400 25px/1.1 var(--display); }
+.loggia-name { display: block; margin-top: 2px; padding: 0 14px; color: var(--ink-2); font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loggia-price { display: block; margin-top: 4px; font-size: 16px; font-weight: 600; }
+
+.bay { position: relative; aspect-ratio: 300 / 452; }
+.bay-drawing { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.bay-niche {
+  position: absolute; left: 14.67%; right: 14.67%; top: 17.7%; bottom: 6.2%; overflow: hidden;
+  border-radius: 999px 999px 0 0; background: #f1f0ee; display: grid; place-items: end center;
+}
+.bay-niche img { width: 100%; height: auto; margin-bottom: 1%; }
+.lg-line { fill: none; stroke: #6b3341; stroke-width: 0.8; vector-effect: non-scaling-stroke; }
+.lg-fine { fill: none; stroke: #b49aa0; stroke-width: 0.7; vector-effect: non-scaling-stroke; }
+.lg-stone { fill: #fff; }
+.lg-stone.lg-line { fill: #fff; }
+.lg-shade { fill: #f0ecec; }
+.lg-wall { fill: #fbfafa; }
+
+/* --- Shared shelves -------------------------------------------------------- */
+.bar {
+  position: sticky; z-index: 10; top: 0; display: flex; align-items: center; gap: 4px; padding-left: 6px;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.bar-search { flex: none; display: grid; place-items: center; width: 44px; height: 52px; }
+.chips { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; padding-right: var(--pad); overscroll-behavior-x: contain; }
+.chips button { position: relative; flex: none; height: 52px; font-size: 16px; font-weight: 550; color: var(--ink-2); transition: color 0.2s; }
+.chips button[aria-pressed='true'] { color: var(--ink); }
+.chips button::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: var(--ink); transform: scaleX(0); transition: transform 0.28s var(--ease); }
+.chips button[aria-pressed='true']::after { transform: none; }
+
+.sizes { display: flex; align-items: center; gap: 12px; padding: 16px 0 0 var(--pad); color: var(--ink-2); font-size: 15px; }
+.sizes > span { flex: none; }
+.sizes > div { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-right: var(--pad); }
+.sizes button {
+  flex: none; min-width: 42px; height: 40px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--radius);
+  color: var(--ink); font: 400 19px/1 var(--display); text-align: center; transition: background-color 0.2s, color 0.2s;
+}
+[data-house='pantsbands'] .sizes button { font-weight: 800; font-size: 21px; }
+.sizes button[aria-pressed='true'] { background: var(--main); border-color: var(--main); color: var(--main-ink); }
+.size-note { padding: 12px var(--pad) 0; color: var(--ink-2); font-size: 15px; }
+
+.shelf { padding-top: 34px; content-visibility: auto; contain-intrinsic-size: auto 400px; }
+.shelf-head { display: grid; grid-template-columns: auto 1fr; column-gap: 9px; width: 100%; padding: 0 var(--pad) 14px; text-align: left; }
+.shelf-head p { grid-column: 1 / -1; margin-top: 6px; color: var(--ink-2); font-size: 16px; }
+.shelf-count { color: var(--ink-2); font-size: 16px; line-height: 1; padding-top: 3px; }
+.shelf h2 { font-size: 42px; }
+[data-house='casavillaro'] .shelf h2 { font-size: 33px; }
+.rail { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: var(--pad); scrollbar-width: none; padding: 0 var(--pad) 4px; overscroll-behavior-x: contain; }
+.rail > * { flex: 0 0 min(41vw, 200px); scroll-snap-align: start; }
+.rail-more { align-self: start; aspect-ratio: 4 / 5; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--radius); font: 400 27px/1 var(--display); }
+[data-house='pantsbands'] .rail-more { font-weight: 800; font-size: 32px; text-transform: uppercase; }
+[data-house='casavillaro'] .rail-more { border-radius: 999px 999px 0 0; }
+
+/* --- Item card ------------------------------------------------------------- */
+.card { position: relative; min-width: 0; }
+.card-open { display: block; width: 100%; }
+.card-tile { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; border-radius: var(--radius); background: var(--tile); }
+.card-tile img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.45s var(--ease); }
+.card-open:active .card-tile img { transform: scale(1.035); }
+.card-brand { display: block; margin-top: 10px; font: 400 21px/1.05 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-name { display: -webkit-box; margin-top: 3px; color: var(--ink-2); font-size: 14.5px; line-height: 1.25; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.card-price { display: block; margin-top: 5px; font-size: 16px; font-weight: 650; }
+.card-save { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; color: var(--tile-ink); }
+.card-save svg { transition: transform 0.3s var(--ease), fill 0.2s; }
+.card-save[aria-pressed='true'] svg { fill: currentColor; transform: scale(1.1); }
+
+/* Pants Bands: the size is a woven tag sewn to the edge */
+.card[data-house='pantsbands'] .card-brand { font-weight: 800; font-size: 24px; line-height: 0.95; text-transform: uppercase; }
+.card[data-house='pantsbands'] .card-size {
+  position: absolute; top: 0; left: 10px; min-width: 27px; padding: 7px 7px 5px; background: #a50021; color: #f3efe0;
+  font: 800 18px/1 var(--display); text-align: center; border-radius: 0 0 2px 2px; box-shadow: inset 0 -3px 0 #a50021, inset 0 -4px 0 rgba(243, 239, 224, 0.5);
+}
+/* Casa Villaró: every item stands in its own niche */
+.card[data-house='casavillaro'] { text-align: center; }
+.card[data-house='casavillaro'] .card-open { text-align: center; }
+.card[data-house='casavillaro'] .card-tile { border-radius: 999px 999px 0 0; }
+.card[data-house='casavillaro'] .card-size { position: absolute; right: 0; bottom: 0; left: 0; padding-bottom: 7px; font: 400 16px/1 var(--display); }
+.card[data-house='casavillaro'] .card-save { margin-top: calc(125% - 44px); }
+.card[data-house='casavillaro'] .card-price { font-weight: 550; }
+
+/* --- Category -------------------------------------------------------------- */
+.category { animation: rise 0.42s var(--ease) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+.category-head { padding: 26px var(--pad) 0; }
+.category-head h1 { font-size: 58px; }
+[data-house='casavillaro'] .category-head h1 { font-size: 44px; }
+.category-head p { margin-top: 8px; color: var(--ink-2); font-size: 17px; }
+.tools { display: flex; justify-content: space-between; gap: 12px; padding: 14px var(--pad) 16px; }
+.tools select {
+  appearance: none; height: 44px; max-width: 46vw; padding: 0 22px 0 0; border: 0; border-radius: 0; background: transparent; font-weight: 600; font-size: 16px;
+  background: linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - 8px) 55% / 6px 6px no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) calc(100% - 2px) 55% / 6px 6px no-repeat;
+}
+.tools option { color: #111; background: #fff; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 12px; padding: 0 var(--pad) 30px; }
+.grid .card { content-visibility: auto; contain-intrinsic-size: auto 310px; }
+.empty { padding: 26px var(--pad) 60px; }
+.empty p { max-width: 36ch; margin-bottom: 20px; font-size: 18px; }
+
+/* --- Doors between the houses ---------------------------------------------- */
+.gate { position: relative; display: block; width: 100%; margin-top: 48px; overflow: hidden; }
+.gate-text { position: relative; display: grid; justify-items: start; gap: 10px; padding: 26px var(--pad) 40px; font-size: 17px; }
+.gate-text strong { font-family: var(--gate-display); font-weight: var(--gate-weight); font-size: 46px; line-height: 0.92; text-wrap: balance; }
+.gate-text .btn { margin-top: 10px; }
+.gate-casa { --gate-display: 'Forum', serif; --gate-weight: 400; background: #fff; color: #3b0714; text-align: center; }
+.gate-casa .gate-text { justify-items: center; padding: 22px 32px 44px; }
+.gate-casa .gate-text strong { font-size: 38px; line-height: 1.02; }
+.gate-casa .gate-door { display: block; width: min(84%, 380px); margin: 0 auto; }
+.gate-casa .bay-niche { place-items: center; background: #f6f5f4; }
+.gate-casa .gate-crest { width: 74%; margin: 12% 0 0; }
+.gate-casa .btn { background: #4a0a1c; color: #fff; border-radius: 0; }
+.gate-pants { --gate-display: 'Sofia Sans Extra Condensed', sans-serif; --gate-weight: 900; background: radial-gradient(110% 70% at 50% 28%, #a50021, #7a0319 50%, #5a0012); color: #f3efe0; }
+.gate-pants .gate-text strong { text-transform: uppercase; font-size: 54px; line-height: 0.86; }
+.gate-pants .gate-door { position: relative; display: block; width: min(76%, 340px); margin: 40px auto 0; }
+.gate-pants .gate-gorilla { width: 100%; height: auto; }
+.gate-pants .gate-leaf { width: 84%; right: -26%; top: -8%; transform: rotate(20deg); opacity: 0.8; }
+.gate-pants .btn { background: #f3efe0; color: #7a0319; border-radius: 10px; }

@@ -1,6 +1,6 @@
 /**
  * Optional 100% Free Serverless Telegram Bot Webhook (Cloudflare Workers)
- * Responds to /start with a styled CASA VILLARÓ × PANTS BANDS welcome message
+ * Responds to /start with a styled Pants Bands × Casa Villaró welcome message
  * and instant WebApp launch buttons.
  *
  * Environment secrets to set in Cloudflare Dashboard (NEVER commit tokens):
@@ -22,20 +22,20 @@ export default {
       const baseUrl = env.WEBAPP_URL;
 
       const text = [
-        '<b>CASA VILLARÓ 🇮🇹 × PANTS BANDS</b>',
+        '<b>Pants Bands</b>',
+        'Винтаж девяностых и нулевых: штаны, худи, олимпийки. Каждая вещь одна.',
         '',
-        'Добро пожаловать в единый каталог наличия!',
-        '• <b>CASA VILLARÓ</b> — итальянский люкс, пуховики Moncler, Prada, Hermès, Gucci (только оригинал)',
-        '• <b>PANTS BANDS</b> — винтажный стритвир 90-х и 00-х, Nike, Adidas, Ralph Lauren, Lacoste',
+        '<b>Casa Villaró</b>',
+        'Пуховики Moncler, Prada и Gucci, шали Hermès. Только оригинал.',
         '',
-        'Нажмите кнопку ниже, чтобы открыть каталог с замерами, фото и заказом в 1 клик 👇',
+        'Фото, замеры и цены внутри. Куда зайдём?',
       ].join('\n');
 
       const replyMarkup = {
         inline_keyboard: [
-          [{ text: '🏛 Открыть CASA VILLARÓ (Люкс)', web_app: { url: `${baseUrl}?maison=casavillaro` } }],
-          [{ text: '🦍 Открыть PANTS BANDS (Винтаж)', web_app: { url: `${baseUrl}?maison=pantsbands` } }],
-          [{ text: '💬 Написать менеджеру @kishzaika', url: 'https://t.me/kishzaika' }],
+          [{ text: '🦍 Pants Bands', web_app: { url: `${baseUrl}?maison=pantsbands` } }],
+          [{ text: '⚜️ Casa Villaró', web_app: { url: `${baseUrl}?maison=casavillaro` } }],
+          [{ text: 'Написать менеджеру', url: 'https://t.me/kishzaika' }],
         ],
       };
 

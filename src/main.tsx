@@ -1,10 +1,9 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
+import { createRoot } from 'react-dom/client';
 import App from './App';
-import './styles/app.css';
+import { initTelegram } from './lib/telegram';
+import './styles/base.css';
+import './styles/houses.css';
+import './styles/item.css';
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+initTelegram();
+createRoot(document.getElementById('root')!).render(<App />);

@@ -1,28 +1,32 @@
-# CASA VILLARÓ × PANTS BANDS — Telegram Mini App
+# Pants Bands × Casa Villaró
 
-Единый Telegram Mini App каталог для двух брендов:
-- **CASA VILLARÓ** (`@casavillaro`) — итальянский люкс, пуховики Moncler, Prada, Hermès, Gucci, Fendi, Burberry
-- **PANTS BANDS** (`@pantsbands`) — винтажный стритвир 90-х и 00-х (`Pants that say it all`)
+Telegram Mini App с двумя витринами в одном каталоге.
 
-## Как работает автообновление каталога
+- **Pants Bands** открывается первым: бордо, горилла и монстера из брендбука, винтаж 90-х и 00-х.
+- **Casa Villaró**: белый и винный, аркада с колоннами, пуховики и аксессуары.
 
-В репозитории настроен GitHub Actions workflow (`.github/workflows/deploy.yml`):
-- Каждые **30 минут** (и по кнопке **Run workflow** во вкладке Actions) запускается `scripts/sync_catalog.py`.
-- Скрипт считывает свежие посты из `@casavillaro`, `@pantsbandsavailability` и `@pantsbandsreviews`:
-  - добавляет новые вещи с ценами, размерами, состоянием, замерами и параметрами модели;
-  - автоматически убирает проданные позиции (`ПРОДАНО`, `SOLD OUT`, `БРОНЬ`);
-  - сжимает все фото в лёгкий WebP (миниатюры 420px для сетки и 920px для галереи);
-  - пересобирает Mini App и публикует на **GitHub Pages** (бесплатный Fastly CDN, быстро открывается с VPN и без VPN).
+## Как обновляется каталог
 
-## Deep-links (прямые ссылки на нужный проект)
+GitHub Actions (`.github/workflows/deploy.yml`) по расписанию запускает `scripts/sync_catalog.py`:
 
-- Открыть сразу **CASA VILLARÓ**: `?maison=casavillaro` (или `startapp=casavillaro`)
-- Открыть сразу **PANTS BANDS**: `?maison=pantsbands` (или `startapp=pantsbands`)
-- Открыть конкретную вещь: `?item=cv-236` (или `startapp=item_cv-236`)
+1. Читает `@casavillaro`, `@pantsbandsavailability` и `@pantsbandsreviews`.
+2. `scripts/taxonomy.py` определяет магазин, бренд, категорию, русское название, размеры и замеры.
+3. Убирает проданное: и по тексту поста, и по ответу «ПРОДАНО» на пост. Из повторных постов одной вещи остаётся самый новый.
+4. Готовит миниатюры: вещь на ровном фоне в одном масштабе. Фото в карточке товара остаются как есть.
+5. Если каналы не прочитались, сборка останавливается, и на сайте остаётся прошлая версия.
+
+Попала вещь не в ту категорию или бренд не распознан: правьте списки `KINDS` и `BRANDS` в `scripts/taxonomy.py`. Порядок полок и подписи к ним лежат в `src/lib/shop.ts`.
+
+## Прямые ссылки
+
+- Pants Bands: `?maison=pantsbands` или `startapp=pantsbands`
+- Casa Villaró: `?maison=casavillaro` или `startapp=casavillaro`
+- Конкретная вещь: `?item=cv-236` или `startapp=item_cv-236`
 
 ## Локальный запуск
 
 ```bash
+pip install requests beautifulsoup4 pillow
 python scripts/sync_catalog.py
 npm install
 npm run dev

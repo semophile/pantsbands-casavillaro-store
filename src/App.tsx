@@ -1,934 +1,338 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowRight,
-  Heart,
-  Info,
-  Search,
-  Send,
-  ShoppingBag,
-  SlidersHorizontal,
-  Sparkles,
-  Store,
-  Trash2,
-  X,
-} from 'lucide-react';
-import {
-  CATEGORY_LABELS,
-  type ActiveTab,
-  type CatalogPayload,
-  type CategoryId,
-  type MaisonId,
-  type ProductItem,
-  type ReviewItem,
-  type ReviewsPayload,
-  type SortMode,
-} from './types/catalog';
-import {
-  buildCartOrderUrl,
-  formatPrice,
-  getInitialStartParam,
-  getTg,
-  hapticImpact,
-  hapticSelect,
-  hapticSuccess,
-  initTelegramApp,
-  openTelegramUrl,
-  syncTelegramChrome,
-} from './utils/telegram';
-import { CombinedMaisonBadge, FleurDeLisIcon } from './components/BrandArtwork';
-import { EntranceSplash } from './components/EntranceSplash';
-import { MaisonHero } from './components/MaisonHero';
-import { ProductCard } from './components/ProductCard';
-import { ProductModal } from './components/ProductModal';
-import { FilterSheet } from './components/FilterSheet';
-import { InfoReviewsView } from './components/InfoReviewsView';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CatalogPayload, CategoryId, HouseId, ProductItem, ReviewItem, TabId } from './types/catalog';
+import { fitsSize } from './lib/shop';
+import { haptic, paintChrome, startTarget, tg } from './lib/telegram';
+import { Curtain, type CurtainHandle } from './components/Curtain';
+import { ItemSheet } from './components/ItemSheet';
+import { Nav } from './components/Nav';
+import { AboutPage } from './pages/AboutPage';
+import { CartPage } from './pages/CartPage';
+import { HousePage } from './pages/HousePage';
+import { SavedPage } from './pages/SavedPage';
+import { SearchPage } from './pages/SearchPage';
 
 const FAV_KEY = 'cv_pb_favorites_v1';
 const CART_KEY = 'cv_pb_cart_v1';
-const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'ONE SIZE', 'Обувь', 'Другой'];
-const CAT_ORDER: CategoryId[] = ['all', 'outerwear', 'tops', 'bottoms', 'shoes', 'accessories'];
-const MIN_INTRO_MS = 1350;
+const SIZE_KEY = 'cv_pb_size_v1';
+const HOUSES: HouseId[] = ['pantsbands', 'casavillaro'];
+const isHouse = (t: TabId): t is HouseId => t === 'pantsbands' || t === 'casavillaro';
 
-function readStoredIds(key: string): string[] {
+function readIds(key: string): string[] {
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    const v: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
   } catch {
     return [];
   }
 }
 
-export const App: React.FC = () => {
-  const initial = useMemo(() => getInitialStartParam(), []);
+function write(key: string, value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    /* private mode */
+  }
+}
 
-  const [maison, setMaison] = useState<MaisonId>(initial.maison);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('catalog');
+export default function App() {
+  const start = useMemo(startTarget, []);
   const [catalog, setCatalog] = useState<CatalogPayload | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  // Luxury entrance splash state
-  const [splashVisible, setSplashVisible] = useState(true);
-  const [splashExiting, setSplashExiting] = useState(false);
-  const [introElapsed, setIntroElapsed] = useState(false);
-  const splashDismissed = useRef(false);
+  const [tab, setTab] = useState<TabId>(start.house);
+  const [house, setHouse] = useState<HouseId>(start.house);
+  const [visited, setVisited] = useState<Set<HouseId>>(() => new Set([start.house]));
+  const [category, setCategory] = useState<Record<HouseId, CategoryId | null>>({ pantsbands: null, casavillaro: null });
+  const [size, setSize] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(SIZE_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const [favorites, setFavorites] = useState(() => readIds(FAV_KEY));
+  const [cart, setCart] = useState(() => readIds(CART_KEY));
+  const [item, setItem] = useState<ProductItem | null>(null);
+  const [closing, setClosing] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
 
-  // Filters
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState<CategoryId>('all');
-  const [selectedBrand, setSelectedBrand] = useState('');
-  const [selectedSize, setSelectedSize] = useState('');
-  const [onlyMint, setOnlyMint] = useState(false);
-  const [sortMode, setSortMode] = useState<SortMode>('newest');
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [visibleLimit, setVisibleLimit] = useState(24);
+  const curtain = useRef<CurtainHandle>(null);
+  const scrolls = useRef<Record<string, number>>({});
+  const viewKey = isHouse(tab) ? `${tab}/${category[tab] ?? ''}` : tab;
+  const lastKey = useRef(viewKey);
 
-  // Modals & User State
-  const [activeItem, setActiveItem] = useState<ProductItem | null>(null);
-  const [favorites, setFavorites] = useState<string[]>(() => readStoredIds(FAV_KEY));
-  const [cart, setCart] = useState<string[]>(() => readStoredIds(CART_KEY));
-  const [toast, setToast] = useState<string | null>(null);
-  const [cartBump, setCartBump] = useState(false);
-  const [favBump, setFavBump] = useState(false);
+  // --- data ---
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      const res = await fetch('./data/catalog.json', { cache: 'no-cache' });
+      if (!res.ok) throw new Error(String(res.status));
+      const data = (await res.json()) as CatalogPayload;
+      setCatalog(data);
+      const linked = start.itemId && data.items.find((x) => x.id === start.itemId);
+      if (linked) {
+        setTab(linked.maison);
+        setHouse(linked.maison);
+        setVisited((v) => new Set(v).add(linked.maison));
+        setItem(linked);
+      }
+      fetch('./data/reviews.json', { cache: 'no-cache' })
+        .then((r) => (r.ok ? r.json() : { reviews: [] }))
+        .then((r) => setReviews(r.reviews ?? []))
+        .catch(() => undefined);
+    } catch {
+      setFailed(true);
+    }
+  }, [start.itemId]);
+  useEffect(() => void load(), [load]);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-  }, []);
+  const items = useMemo(() => catalog?.items ?? [], [catalog]);
+  const byHouse = useMemo(
+    () => ({
+      pantsbands: items.filter((x) => x.maison === 'pantsbands'),
+      casavillaro: items.filter((x) => x.maison === 'casavillaro'),
+    }),
+    [items],
+  );
+  const byId = useMemo(() => new Map(items.map((x) => [x.id, x])), [items]);
+  const pickKnown = (ids: string[]) => ids.map((id) => byId.get(id)).filter((x): x is ProductItem => Boolean(x));
+  const savedSet = useMemo(() => new Set(favorites), [favorites]);
+  const savedItems = pickKnown(favorites);
+  const cartItems = pickKnown(cart);
 
+  // --- side effects ---
+  useLayoutEffect(() => paintChrome(house), [house]);
+  useEffect(() => write(FAV_KEY, JSON.stringify(favorites)), [favorites]);
+  useEffect(() => write(CART_KEY, JSON.stringify(cart)), [cart]);
+  useEffect(() => write(SIZE_KEY, size), [size]);
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 1950);
+    const t = window.setTimeout(() => setToast(null), 1800);
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // Minimum splash choreography duration
+  // The splash in index.html leaves once the first shelves are on screen.
   useEffect(() => {
-    const t = window.setTimeout(() => setIntroElapsed(true), MIN_INTRO_MS);
-    return () => window.clearTimeout(t);
-  }, []);
-
-  const dismissSplash = useCallback(() => {
-    if (splashDismissed.current) return;
-    splashDismissed.current = true;
-    setSplashExiting(true);
-    window.setTimeout(() => {
-      setSplashVisible(false);
-    }, 520);
-  }, []);
-
-  // Trigger smooth curtain reveal once both data AND intro choreography are ready
-  useEffect(() => {
-    if (!loading && !error && introElapsed) {
-      dismissSplash();
-    }
-  }, [loading, error, introElapsed, dismissSplash]);
-
-  // Init Telegram WebApp
-  useEffect(() => {
-    initTelegramApp();
-  }, []);
-
-  // Sync theme attribute & Telegram native header color
-  useEffect(() => {
-    document.documentElement.setAttribute('data-maison', maison);
-    syncTelegramChrome(maison);
-  }, [maison]);
-
-  // Persist favorites & cart
-  useEffect(() => {
-    try {
-      localStorage.setItem(FAV_KEY, JSON.stringify(favorites));
-    } catch {
-      // noop
-    }
-  }, [favorites]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(CART_KEY, JSON.stringify(cart));
-    } catch {
-      // noop
-    }
-  }, [cart]);
-
-  // Telegram BackButton integration
-  useEffect(() => {
-    const bb = getTg()?.BackButton;
-    if (!bb) return;
-
-    const shouldShow = Boolean(activeItem || filterOpen || activeTab !== 'catalog');
-    const handleBack = () => {
-      if (activeItem) {
-        setActiveItem(null);
-      } else if (filterOpen) {
-        setFilterOpen(false);
-      } else if (activeTab !== 'catalog') {
-        setActiveTab('catalog');
-      }
-    };
-
-    if (shouldShow) {
-      bb.show();
-      bb.onClick(handleBack);
-    } else {
-      bb.hide();
-    }
-    return () => {
-      bb.offClick(handleBack);
-    };
-  }, [activeItem, filterOpen, activeTab]);
-
-  // Load real catalog + reviews
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        setLoading(true);
-        const [catRes, revRes] = await Promise.all([
-          fetch('./data/catalog.json', { cache: 'no-cache' }),
-          fetch('./data/reviews.json', { cache: 'no-cache' }),
-        ]);
-        if (!catRes.ok) throw new Error('Не удалось загрузить каталог');
-        const catData: CatalogPayload = await catRes.json();
-        const revData: ReviewsPayload | null = revRes.ok ? await revRes.json() : null;
-        if (cancelled) return;
-
-        setCatalog(catData);
-        setReviews(revData?.reviews ?? []);
-
-        if (initial.itemId) {
-          const found = catData.items.find((x) => x.id === initial.itemId);
-          if (found) {
-            setMaison(found.maison);
-            setActiveItem(found);
-          }
-        }
-      } catch (e) {
-        if (!cancelled) {
-          setError(e instanceof Error ? e.message : 'Ошибка загрузки каталога');
-          setSplashVisible(false);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [initial.itemId]);
-
-  const allItems = catalog?.items ?? [];
-
-  const maisonItems = useMemo(
-    () => allItems.filter((x) => x.maison === maison),
-    [allItems, maison],
-  );
-
-  const otherMaison: MaisonId = maison === 'casavillaro' ? 'pantsbands' : 'casavillaro';
-
-  const otherMaisonItems = useMemo(
-    () => allItems.filter((x) => x.maison === otherMaison),
-    [allItems, otherMaison],
-  );
-
-  const categoryCounts = useMemo(() => {
-    const map: Record<CategoryId, number> = {
-      all: maisonItems.length,
-      outerwear: 0,
-      tops: 0,
-      bottoms: 0,
-      shoes: 0,
-      accessories: 0,
-    };
-    for (const it of maisonItems) {
-      map[it.category] = (map[it.category] || 0) + 1;
-    }
-    return map;
-  }, [maisonItems]);
-
-  const brandOptions = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const it of maisonItems) {
-      map.set(it.brand, (map.get(it.brand) ?? 0) + 1);
-    }
-    return [...map.entries()]
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  }, [maisonItems]);
-
-  const sizeOptions = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const it of maisonItems) {
-      map.set(it.sizeGroup, (map.get(it.sizeGroup) ?? 0) + 1);
-    }
-    return [...map.entries()]
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => {
-        const ia = SIZE_ORDER.indexOf(a.name);
-        const ib = SIZE_ORDER.indexOf(b.name);
-        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-      });
-  }, [maisonItems]);
-
-  const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    let list = maisonItems.filter((it) => {
-      if (category !== 'all' && it.category !== category) return false;
-      if (selectedBrand && it.brand !== selectedBrand) return false;
-      if (selectedSize && it.sizeGroup !== selectedSize) return false;
-      if (onlyMint && !it.condition.isMint) return false;
-      if (q) {
-        const hay = `${it.title} ${it.brand} ${it.size} ${CATEGORY_LABELS[it.category]}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
+    if (!catalog && !failed) return;
+    const el = document.getElementById('splash');
+    if (!el) return;
+    requestAnimationFrame(() => {
+      document.documentElement.classList.add('is-ready');
+      window.setTimeout(() => el.remove(), 500);
     });
+  }, [catalog, failed]);
 
-    if (sortMode === 'price_asc') {
-      list = [...list].sort((a, b) => a.price - b.price);
-    } else if (sortMode === 'price_desc') {
-      list = [...list].sort((a, b) => b.price - a.price);
-    }
-    return list;
-  }, [maisonItems, category, selectedBrand, selectedSize, onlyMint, search, sortMode]);
+  // Draw the second house while the visitor looks at the first, so the door opens instantly.
+  useEffect(() => {
+    if (!catalog) return;
+    const t = window.setTimeout(() => setVisited(new Set(HOUSES)), 2500);
+    return () => window.clearTimeout(t);
+  }, [catalog]);
 
-  const crossSearchMatches = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return 0;
-    return otherMaisonItems.filter((it) => {
-      const hay = `${it.title} ${it.brand} ${it.size} ${CATEGORY_LABELS[it.category]}`.toLowerCase();
-      return hay.includes(q);
-    }).length;
-  }, [otherMaisonItems, search]);
-
-  const favoriteItems = useMemo(
-    () => allItems.filter((it) => favorites.includes(it.id)),
-    [allItems, favorites],
-  );
-
-  const cartItems = useMemo(
-    () => allItems.filter((it) => cart.includes(it.id)),
-    [allItems, cart],
-  );
-
-  const cartTotal = useMemo(
-    () => cartItems.reduce((sum, it) => sum + it.price, 0),
-    [cartItems],
-  );
-
-  const activeFiltersCount =
-    (selectedBrand ? 1 : 0) +
-    (selectedSize ? 1 : 0) +
-    (onlyMint ? 1 : 0) +
-    (sortMode !== 'newest' ? 1 : 0);
-
-  const handleSwitchMaison = useCallback(
-    (target: MaisonId, keepSearch = false) => {
-      if (target === maison && activeTab === 'catalog') return;
-      hapticSelect();
-      setMaison(target);
-      setActiveTab('catalog');
-      setCategory('all');
-      setSelectedBrand('');
-      setSelectedSize('');
-      setOnlyMint(false);
-      setVisibleLimit(24);
-      if (!keepSearch) setSearch('');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    },
-    [maison, activeTab],
-  );
-
-  const handleToggleFavorite = useCallback(
-    (id: string) => {
-      hapticImpact('light');
-      setFavBump(true);
-      window.setTimeout(() => setFavBump(false), 380);
-      setFavorites((prev) => {
-        const exists = prev.includes(id);
-        showToast(exists ? 'Убрано из избранного' : 'Добавлено в избранное');
-        return exists ? prev.filter((x) => x !== id) : [id, ...prev];
-      });
-    },
-    [showToast],
-  );
-
-  const handleToggleCart = useCallback(
-    (id: string) => {
-      hapticSuccess();
-      setCartBump(true);
-      window.setTimeout(() => setCartBump(false), 400);
-      setCart((prev) => {
-        const exists = prev.includes(id);
-        showToast(exists ? 'Убрано из корзины' : 'Добавлено в корзину');
-        return exists ? prev.filter((x) => x !== id) : [id, ...prev];
-      });
-    },
-    [showToast],
-  );
-
-  const resetFilters = useCallback(() => {
-    hapticSelect();
-    setCategory('all');
-    setSelectedBrand('');
-    setSelectedSize('');
-    setOnlyMint(false);
-    setSortMode('newest');
-    setSearch('');
+  // Every view keeps its own scroll position.
+  useLayoutEffect(() => {
+    if (lastKey.current === viewKey) return;
+    lastKey.current = viewKey;
+    window.scrollTo(0, scrolls.current[viewKey] ?? 0);
+  }, [viewKey]);
+  const leaveView = useCallback((nextKey?: string) => {
+    scrolls.current[lastKey.current] = window.scrollY;
+    if (nextKey) scrolls.current[nextKey] = 0;
   }, []);
 
-  const handleQuickCategory = useCallback((cat: CategoryId) => {
-    hapticSelect();
-    setCategory(cat);
-    setVisibleLimit(24);
-    const el = document.getElementById('catalog-controls');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+  useEffect(() => {
+    document.documentElement.classList.toggle('is-locked', Boolean(item) || searching);
+  }, [item, searching]);
+
+  // --- actions ---
+  const toggle = (set: typeof setFavorites, added: string, removed: string) => (id: string) => {
+    haptic.tap();
+    set((prev) => {
+      const has = prev.includes(id);
+      setToast({ text: has ? removed : added, n: Date.now() });
+      return has ? prev.filter((x) => x !== id) : [id, ...prev];
+    });
+  };
+  const onSave = useCallback(toggle(setFavorites, 'Сохранили в избранное', 'Убрали из избранного'), []);
+  const onCart = useCallback(toggle(setCart, 'Лежит в корзине', 'Убрали из корзины'), []);
+
+  const enterHouse = useCallback(
+    (to: HouseId, from: DOMRect | null) => {
+      const swap = () => {
+        leaveView();
+        setVisited((v) => (v.has(to) ? v : new Set(v).add(to)));
+        setHouse(to);
+        setTab(to);
+      };
+      haptic.thud();
+      if (to === house) swap();
+      else curtain.current?.play(to, from, swap);
+    },
+    [house, leaveView],
+  );
+
+  const onTab = useCallback(
+    (next: TabId, from: DOMRect) => {
+      if (next === tab) {
+        if (isHouse(next) && category[next]) {
+          leaveView(`${next}/`);
+          setCategory((c) => ({ ...c, [next]: null }));
+        } else window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (isHouse(next)) enterHouse(next, from);
+      else {
+        haptic.select();
+        leaveView(next);
+        setTab(next);
+      }
+    },
+    [tab, category, enterHouse, leaveView],
+  );
+
+  const setHouseCategory = useCallback(
+    (h: HouseId, c: CategoryId | null) => {
+      leaveView(c ? `${h}/${c}` : undefined);
+      setCategory((prev) => ({ ...prev, [h]: c }));
+    },
+    [leaveView],
+  );
+  const onPantsCategory = useCallback((c: CategoryId | null) => setHouseCategory('pantsbands', c), [setHouseCategory]);
+  const onCasaCategory = useCallback((c: CategoryId | null) => setHouseCategory('casavillaro', c), [setHouseCategory]);
+
+  const onOpen = useCallback((it: ProductItem) => {
+    haptic.tap();
+    setClosing(false);
+    setItem(it);
   }, []);
+  const closeItem = useCallback(() => {
+    setClosing(true);
+    window.setTimeout(() => {
+      setItem(null);
+      setClosing(false);
+    }, 280);
+  }, []);
+  const onSearch = useCallback(() => setSearching(true), []);
 
-  const counts = catalog?.counts ?? { total: 0, casavillaro: 0, pantsbands: 0 };
-  const appRevealed = !splashVisible || splashExiting;
+  // --- Telegram back button ---
+  const back = item
+    ? closeItem
+    : searching
+      ? () => setSearching(false)
+      : !isHouse(tab)
+        ? () => {
+            leaveView();
+            setTab(house);
+          }
+        : category[tab]
+          ? () => setHouseCategory(tab, null)
+          : null;
+  const backRef = useRef(back);
+  backRef.current = back;
+  const canGoBack = back !== null;
+  useEffect(() => {
+    const handler = () => backRef.current?.();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && handler();
+    window.addEventListener('keydown', onKey);
+    const bb = tg()?.BackButton;
+    try {
+      if (canGoBack) {
+        bb?.show();
+        bb?.onClick(handler);
+      } else bb?.hide();
+    } catch {
+      /* old client */
+    }
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      try {
+        bb?.offClick(handler);
+      } catch {
+        /* old client */
+      }
+    };
+  }, [canGoBack]);
 
-  if (error) {
+  const related = useMemo(() => {
+    if (!item) return [];
+    const near = item.sizes[0] ?? null;
+    const same = byHouse[item.maison].filter((x) => x.id !== item.id && x.category === item.category);
+    return [...same.filter((x) => fitsSize(x, near)), ...same.filter((x) => !fitsSize(x, near))].slice(0, 8);
+  }, [item, byHouse]);
+
+  if (failed) {
     return (
-      <div className="splash-screen">
-        <div className="splash-card">
-          <CombinedMaisonBadge />
-          <p className="splash-error">{error}</p>
-          <button
-            type="button"
-            className="apply-filter-btn"
-            onClick={() => window.location.reload()}
-          >
-            Повторить
-          </button>
-        </div>
+      <div className="page fail">
+        <h1>Каталог не загрузился</h1>
+        <p>Похоже, пропала связь. Проверьте интернет и попробуйте ещё раз.</p>
+        <button type="button" className="btn btn-main" onClick={() => void load()}>
+          Загрузить снова
+        </button>
       </div>
     );
   }
+  if (!catalog) return null;
 
   return (
     <>
-      <EntranceSplash
-        visible={splashVisible}
-        exiting={splashExiting}
-        ready={!loading && Boolean(catalog)}
-        counts={catalog?.counts ?? null}
-        onSkip={dismissSplash}
-      />
-
-      <div className={`app-shell ${appRevealed ? 'is-revealed' : 'is-hidden-behind-splash'}`}>
-        {/* Sticky Dual-Maison Brand Switcher Header */}
-        <header className="top-header">
-          <div className="maison-switcher" role="tablist" aria-label="Выбор проекта">
-            <div
-              className={`switcher-thumb ${maison === 'pantsbands' ? 'is-right' : 'is-left'}`}
-              aria-hidden="true"
-            />
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={maison === 'casavillaro'}
-              className={`switcher-btn ${maison === 'casavillaro' ? 'is-active' : ''}`}
-              onClick={() => handleSwitchMaison('casavillaro')}
-            >
-              <FleurDeLisIcon size={15} className="switcher-icon-cv" />
-              <span className="switcher-title-cv">CASA VILLARÓ</span>
-              <span className="switcher-count">{counts.casavillaro}</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={maison === 'pantsbands'}
-              className={`switcher-btn ${maison === 'pantsbands' ? 'is-active' : ''}`}
-              onClick={() => handleSwitchMaison('pantsbands')}
-            >
-              <img
-                src={
-                  maison === 'pantsbands'
-                    ? './brand/pb-head-cream.webp'
-                    : './brand/pb-head-burgundy.webp'
-                }
-                alt=""
-                width={16}
-                height={16}
-                className="switcher-icon-pb"
-              />
-              <span className="switcher-title-pb">PANTS BANDS</span>
-              <span className="switcher-count">{counts.pantsbands}</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Main Content Area */}
-        <main className="main-content">
-          {activeTab === 'catalog' && (
-            <div key={`tab-catalog-${maison}`} className="tab-transition">
-              {appRevealed && (
-                <MaisonHero
-                  maison={maison}
-                  itemCount={maisonItems.length}
-                  otherCount={otherMaisonItems.length}
-                  outerwearCount={categoryCounts.outerwear}
-                  accessoriesCount={categoryCounts.accessories}
-                  topsCount={categoryCounts.tops}
-                  bottomsCount={categoryCounts.bottoms}
-                  onQuickCategory={handleQuickCategory}
-                  onSwitchMaison={(target) => handleSwitchMaison(target)}
+      <main>
+        {HOUSES.map(
+          (h) =>
+            visited.has(h) && (
+              <div key={h} data-house={h} hidden={tab !== h}>
+                <HousePage
+                  house={h}
+                  items={byHouse[h]}
+                  category={category[h]}
+                  size={size}
+                  saved={savedSet}
+                  onCategory={h === 'pantsbands' ? onPantsCategory : onCasaCategory}
+                  onSize={setSize}
+                  onOpen={onOpen}
+                  onSave={onSave}
+                  onSearch={onSearch}
+                  onEnter={enterHouse}
                 />
-              )}
-
-              {/* Search + Filters + Category Rail */}
-              <section id="catalog-controls" className="catalog-controls">
-                <div className="search-row">
-                  <div className="search-input-wrap">
-                    <Search size={16} className="search-icon" />
-                    <input
-                      type="search"
-                      value={search}
-                      onChange={(e) => {
-                        setSearch(e.target.value);
-                        setVisibleLimit(24);
-                      }}
-                      placeholder={
-                        maison === 'casavillaro'
-                          ? 'Moncler, Prada, пуховик...'
-                          : 'Nike, худи, карго, размер...'
-                      }
-                      className="search-input"
-                    />
-                    {search && (
-                      <button
-                        type="button"
-                        className="search-clear"
-                        onClick={() => setSearch('')}
-                        aria-label="Очистить поиск"
-                      >
-                        <X size={14} />
-                      </button>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    className={`filter-trigger-btn ${activeFiltersCount > 0 ? 'has-active' : ''}`}
-                    onClick={() => {
-                      hapticSelect();
-                      setFilterOpen(true);
-                    }}
-                    aria-label="Фильтры"
-                  >
-                    <SlidersHorizontal size={17} />
-                    {activeFiltersCount > 0 && (
-                      <span className="filter-badge">{activeFiltersCount}</span>
-                    )}
-                  </button>
-                </div>
-
-                {/* Category Chips */}
-                <div className="category-rail" role="tablist">
-                  {CAT_ORDER.filter((c) => c === 'all' || categoryCounts[c] > 0).map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      className={`cat-chip ${category === cat ? 'is-active' : ''}`}
-                      onClick={() => {
-                        hapticSelect();
-                        setCategory(cat);
-                        setVisibleLimit(24);
-                      }}
-                    >
-                      <span>{CATEGORY_LABELS[cat]}</span>
-                      <span className="cat-chip-count">{categoryCounts[cat]}</span>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Active Filter Pills Summary */}
-                {(selectedBrand || selectedSize || onlyMint || sortMode !== 'newest') && (
-                  <div className="active-filters-bar">
-                    {selectedBrand && (
-                      <button
-                        type="button"
-                        className="active-pill"
-                        onClick={() => setSelectedBrand('')}
-                      >
-                        {selectedBrand} <X size={12} />
-                      </button>
-                    )}
-                    {selectedSize && (
-                      <button
-                        type="button"
-                        className="active-pill"
-                        onClick={() => setSelectedSize('')}
-                      >
-                        Размер: {selectedSize} <X size={12} />
-                      </button>
-                    )}
-                    {onlyMint && (
-                      <button
-                        type="button"
-                        className="active-pill"
-                        onClick={() => setOnlyMint(false)}
-                      >
-                        Только 10/10 <X size={12} />
-                      </button>
-                    )}
-                    {sortMode !== 'newest' && (
-                      <button
-                        type="button"
-                        className="active-pill"
-                        onClick={() => setSortMode('newest')}
-                      >
-                        {sortMode === 'price_asc' ? 'Дешевле' : 'Дороже'} <X size={12} />
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Cross-Maison Search Discovery Banner */}
-                {crossSearchMatches > 0 && (
-                  <button
-                    type="button"
-                    className="cross-search-banner"
-                    onClick={() => handleSwitchMaison(otherMaison, true)}
-                  >
-                    <Sparkles size={15} />
-                    <span>
-                      В проекте{' '}
-                      <strong>
-                        {otherMaison === 'casavillaro' ? 'CASA VILLARÓ' : 'PANTS BANDS'}
-                      </strong>{' '}
-                      найдено ещё <strong>{crossSearchMatches}</strong> по запросу «{search.trim()}»
-                    </span>
-                    <ArrowRight size={14} />
-                  </button>
-                )}
-              </section>
-
-              {/* Product Grid */}
-              <section className="catalog-section">
-                <div className="catalog-meta-row">
-                  <span className="catalog-section-title">
-                    {maison === 'casavillaro' ? 'Витрина CASA VILLARÓ' : 'Наличие PANTS BANDS'}
-                  </span>
-                  <span className="catalog-section-count">
-                    {filteredItems.length} из {maisonItems.length}
-                  </span>
-                </div>
-
-                {filteredItems.length === 0 ? (
-                  <div className="empty-state">
-                    <p>По выбранным параметрам ничего не нашлось</p>
-                    <button type="button" className="secondary-btn" onClick={resetFilters}>
-                      Сбросить фильтры
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <div
-                      key={`grid-${maison}-${category}-${selectedBrand}-${selectedSize}-${sortMode}`}
-                      className="products-grid"
-                    >
-                      {filteredItems.slice(0, visibleLimit).map((item, idx) => (
-                        <ProductCard
-                          key={item.id}
-                          item={item}
-                          index={idx}
-                          isFavorite={favorites.includes(item.id)}
-                          inCart={cart.includes(item.id)}
-                          onOpen={(it) => {
-                            hapticSelect();
-                            setActiveItem(it);
-                          }}
-                          onToggleFavorite={handleToggleFavorite}
-                          onToggleCart={handleToggleCart}
-                        />
-                      ))}
-                    </div>
-
-                    {visibleLimit < filteredItems.length && (
-                      <div className="load-more-wrap">
-                        <button
-                          type="button"
-                          className="load-more-btn"
-                          onClick={() => setVisibleLimit((n) => n + 24)}
-                        >
-                          Показать ещё ({filteredItems.length - visibleLimit})
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-              </section>
-            </div>
-          )}
-
-          {/* Favorites Tab */}
-          {activeTab === 'favorites' && (
-            <section key="tab-favs" className="tab-page tab-transition">
-              <div className="tab-page-head">
-                <h2>Избранное</h2>
-                <span>{favoriteItems.length} поз.</span>
               </div>
-              {favoriteItems.length === 0 ? (
-                <div className="empty-state">
-                  <Heart size={32} className="empty-icon" />
-                  <h3>Пока пусто</h3>
-                  <p>Нажимайте на сердечко на карточках, чтобы сохранить вещи из обоих проектов</p>
-                  <button
-                    type="button"
-                    className="apply-filter-btn"
-                    onClick={() => setActiveTab('catalog')}
-                  >
-                    Перейти в каталог
-                  </button>
-                </div>
-              ) : (
-                <div className="products-grid">
-                  {favoriteItems.map((item, idx) => (
-                    <ProductCard
-                      key={item.id}
-                      item={item}
-                      index={idx}
-                      isFavorite
-                      inCart={cart.includes(item.id)}
-                      showMaisonTag
-                      onOpen={(it) => setActiveItem(it)}
-                      onToggleFavorite={handleToggleFavorite}
-                      onToggleCart={handleToggleCart}
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* Cart Tab */}
-          {activeTab === 'cart' && (
-            <section key="tab-cart" className="tab-page tab-transition">
-              <div className="tab-page-head">
-                <h2>Корзина</h2>
-                {cartItems.length > 0 && (
-                  <button
-                    type="button"
-                    className="text-reset-btn"
-                    onClick={() => {
-                      hapticImpact('light');
-                      setCart([]);
-                    }}
-                  >
-                    <Trash2 size={14} />
-                    <span>Очистить</span>
-                  </button>
-                )}
-              </div>
-
-              {cartItems.length === 0 ? (
-                <div className="empty-state">
-                  <ShoppingBag size={32} className="empty-icon" />
-                  <h3>Корзина пуста</h3>
-                  <p>
-                    Можно собрать вещи сразу из CASA VILLARÓ и PANTS BANDS и оформить единый заказ в
-                    один клик
-                  </p>
-                  <button
-                    type="button"
-                    className="apply-filter-btn"
-                    onClick={() => setActiveTab('catalog')}
-                  >
-                    Смотреть наличие
-                  </button>
-                </div>
-              ) : (
-                <div className="cart-layout">
-                  <div className="cart-list">
-                    {cartItems.map((item, idx) => (
-                      <div
-                        key={item.id}
-                        className="cart-row card-stagger"
-                        style={{ '--stagger-delay': `${idx * 45}ms` } as React.CSSProperties}
-                        onClick={() => setActiveItem(item)}
-                      >
-                        <img src={`./${item.thumb}`} alt={item.title} className="cart-thumb" />
-                        <div className="cart-info">
-                          <span className={`cart-maison-label ${item.maison}`}>
-                            {item.maison === 'casavillaro' ? 'CASA VILLARÓ' : 'PANTS BANDS'}
-                          </span>
-                          <h4 className="cart-title">{item.title}</h4>
-                          <div className="cart-sub">
-                            <span>Размер: {item.size}</span>
-                            <span>·</span>
-                            <span>{item.condition.score}</span>
-                          </div>
-                          <div className="cart-price">{formatPrice(item.price)}</div>
-                        </div>
-                        <button
-                          type="button"
-                          className="cart-remove-btn"
-                          aria-label="Удалить из корзины"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleToggleCart(item.id);
-                          }}
-                        >
-                          <X size={16} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="cart-summary-card">
-                    <div className="cart-summary-row">
-                      <span>Позиций в заказе</span>
-                      <strong>{cartItems.length} шт.</strong>
-                    </div>
-                    <div className="cart-summary-row is-total">
-                      <span>Итого</span>
-                      <strong>{formatPrice(cartTotal)}</strong>
-                    </div>
-                    <p className="cart-summary-note">
-                      Заказ откроется в чате с менеджером @kishzaika с готовым списком вещей,
-                      размерами и ссылками.
-                    </p>
-                    <button
-                      type="button"
-                      className="modal-order-btn is-full has-shimmer"
-                      onClick={() => {
-                        hapticImpact('medium');
-                        openTelegramUrl(buildCartOrderUrl(cartItems));
-                      }}
-                    >
-                      <Send size={16} />
-                      <span>Оформить заказ у @kishzaika</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* Info & Reviews Tab */}
-          {activeTab === 'info' && (
-            <div key="tab-info" className="tab-transition">
-              <InfoReviewsView reviews={reviews} counts={counts} />
-            </div>
-          )}
-        </main>
-
-        {/* Bottom Floating Navigation Bar */}
-        <nav className="bottom-nav" aria-label="Навигация">
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'catalog' ? 'is-active' : ''}`}
-            onClick={() => {
-              hapticSelect();
-              setActiveTab('catalog');
-            }}
-          >
-            <Store size={20} className="nav-svg" />
-            <span>Каталог</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'favorites' ? 'is-active' : ''}`}
-            onClick={() => {
-              hapticSelect();
-              setActiveTab('favorites');
-            }}
-          >
-            <span className={`nav-icon-wrap ${favBump ? 'is-bumping' : ''}`}>
-              <Heart size={20} className="nav-svg" />
-              {favorites.length > 0 && <span className="nav-badge">{favorites.length}</span>}
-            </span>
-            <span>Избранное</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'cart' ? 'is-active' : ''}`}
-            onClick={() => {
-              hapticSelect();
-              setActiveTab('cart');
-            }}
-          >
-            <span className={`nav-icon-wrap ${cartBump ? 'is-bumping' : ''}`}>
-              <ShoppingBag size={20} className="nav-svg" />
-              {cart.length > 0 && <span className="nav-badge">{cart.length}</span>}
-            </span>
-            <span>Корзина</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nav-item ${activeTab === 'info' ? 'is-active' : ''}`}
-            onClick={() => {
-              hapticSelect();
-              setActiveTab('info');
-            }}
-          >
-            <Info size={20} className="nav-svg" />
-            <span>Отзывы</span>
-          </button>
-        </nav>
-
-        {/* Product Detail Bottom Sheet */}
-        <ProductModal
-          item={activeItem}
-          isFavorite={activeItem ? favorites.includes(activeItem.id) : false}
-          inCart={activeItem ? cart.includes(activeItem.id) : false}
-          onClose={() => setActiveItem(null)}
-          onToggleFavorite={handleToggleFavorite}
-          onToggleCart={handleToggleCart}
-        />
-
-        {/* Advanced Filters Bottom Sheet */}
-        <FilterSheet
-          open={filterOpen}
-          brands={brandOptions}
-          sizes={sizeOptions}
-          selectedBrand={selectedBrand}
-          selectedSize={selectedSize}
-          onlyMint={onlyMint}
-          sortMode={sortMode}
-          resultCount={filteredItems.length}
-          onSelectBrand={(b) => {
-            hapticSelect();
-            setSelectedBrand(b);
-          }}
-          onSelectSize={(s) => {
-            hapticSelect();
-            setSelectedSize(s);
-          }}
-          onToggleMint={() => {
-            hapticSelect();
-            setOnlyMint((v) => !v);
-          }}
-          onSelectSort={(m) => {
-            hapticSelect();
-            setSortMode(m);
-          }}
-          onReset={resetFilters}
-          onClose={() => setFilterOpen(false)}
-        />
-
-        {/* Toast Notification */}
-        {toast && (
-          <div key={toast} className="toast-pill">
-            {toast}
-          </div>
+            ),
         )}
-      </div>
+        {tab === 'favorites' && (
+          <SavedPage items={savedItems} gone={favorites.length - savedItems.length} saved={savedSet} onOpen={onOpen} onSave={onSave} onBrowse={() => setTab(house)} />
+        )}
+        {tab === 'cart' && (
+          <CartPage items={cartItems} gone={cart.length - cartItems.length} onOpen={onOpen} onRemove={onCart} onBrowse={() => setTab(house)} />
+        )}
+        {tab === 'about' && <AboutPage reviews={reviews} />}
+      </main>
+
+      <Nav tab={tab} favorites={savedItems.length} cart={cartItems.length} onTab={onTab} />
+
+      {searching && <SearchPage items={items} house={house} saved={savedSet} onOpen={onOpen} onSave={onSave} onClose={() => setSearching(false)} />}
+      {item && (
+        <>
+          <div className="sheet-back" data-closing={closing || undefined} onClick={closeItem} />
+          <ItemSheet
+            item={item}
+            related={related}
+            saved={savedSet}
+            inCart={cart.includes(item.id)}
+            closing={closing}
+            onClose={closeItem}
+            onOpen={onOpen}
+            onSave={onSave}
+            onCart={onCart}
+          />
+        </>
+      )}
+      {toast && (
+        <div className="toast" role="status" key={toast.n}>
+          {toast.text}
+        </div>
+      )}
+      <Curtain ref={curtain} />
     </>
   );
-};
-
-export default App;
+}

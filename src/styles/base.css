@@ -1,0 +1,126 @@
+@font-face { font-family: 'Sofia Sans'; src: url('/fonts/sofia-sans-cyrillic.woff2') format('woff2'); font-weight: 400 700; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'Sofia Sans'; src: url('/fonts/sofia-sans-latin-ext.woff2') format('woff2'); font-weight: 400 700; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+@font-face { font-family: 'Sofia Sans'; src: url('/fonts/sofia-sans-latin.woff2') format('woff2'); font-weight: 400 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: 'Sofia Sans Extra Condensed'; src: url('/fonts/sofia-sans-extra-condensed-cyrillic.woff2') format('woff2'); font-weight: 600 900; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'Sofia Sans Extra Condensed'; src: url('/fonts/sofia-sans-extra-condensed-latin-ext.woff2') format('woff2'); font-weight: 600 900; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+@font-face { font-family: 'Sofia Sans Extra Condensed'; src: url('/fonts/sofia-sans-extra-condensed-latin.woff2') format('woff2'); font-weight: 600 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: 'Forum'; src: url('/fonts/forum-cyrillic.woff2') format('woff2'); font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'Forum'; src: url('/fonts/forum-latin-ext.woff2') format('woff2'); font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+@font-face { font-family: 'Forum'; src: url('/fonts/forum-latin.woff2') format('woff2'); font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122; }
+
+:root {
+  --pad: 16px;
+  --nav-h: 62px;
+  --safe-b: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --text: 'Sofia Sans', system-ui, sans-serif;
+  color-scheme: light;
+}
+
+/* The two houses. Nested data-house re-themes a card or a sheet on its own. */
+[data-house='pantsbands'] {
+  --bg: #5a0012;
+  --bg-deep: #47000e;
+  --ink: #f3efe0;
+  --ink-2: #e3adb5;
+  --line: rgba(243, 239, 224, 0.17);
+  --tile: #f3efe0;
+  --tile-ink: #4a000f;
+  --accent: #a50021;
+  --main: #f3efe0;
+  --main-ink: #7a0319;
+  --radius: 6px;
+  --btn-radius: 10px;
+  --display: 'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif;
+}
+[data-house='casavillaro'] {
+  --bg: #ffffff;
+  --bg-deep: #ffffff;
+  --ink: #3b0714;
+  --ink-2: #7b686c;
+  --line: #e6e1e2;
+  --tile: #f1f0ee;
+  --tile-ink: #3b0714;
+  --accent: #4a0a1c;
+  --main: #4a0a1c;
+  --main-ink: #ffffff;
+  --radius: 0px;
+  --btn-radius: 0px;
+  --display: 'Forum', 'Times New Roman', serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+html.is-locked, html.is-locked body { overflow: hidden; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 16px/1.42 var(--text);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+main { max-width: 620px; margin: 0 auto; padding-bottom: calc(var(--nav-h) + var(--safe-b)); overflow-x: clip; }
+h1, h2, h3, p, dl, dd, ol, ul, table { margin: 0; padding: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; touch-action: manipulation; }
+img, svg { display: block; }
+img { -webkit-user-drag: none; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Display type: Pants Bands shouts in condensed capitals like its logo, Casa speaks softly. */
+h1, h2, h3 { font-family: var(--display); font-weight: 400; text-wrap: balance; }
+[data-house='pantsbands'] :is(h1, h2, h3) { font-weight: 900; text-transform: uppercase; letter-spacing: -0.005em; line-height: 0.88; }
+[data-house='casavillaro'] :is(h1, h2, h3) { line-height: 1.04; letter-spacing: -0.01em; }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 22px; border-radius: var(--btn-radius); font-weight: 650; font-size: 17px; white-space: nowrap; transition: transform 0.18s var(--ease), opacity 0.18s; }
+.btn:active { transform: scale(0.97); }
+.btn-main { background: var(--main); color: var(--main-ink); }
+.btn-wide { width: 100%; }
+.text-link { min-height: 44px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+
+/* Bottom navigation */
+.nav {
+  position: fixed; z-index: 30; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, 1fr);
+  max-width: 620px; margin: 0 auto; padding-bottom: var(--safe-b);
+  background: var(--bg-deep); color: var(--ink-2); border-top: 1px solid var(--line);
+  transition: background-color 0.3s, color 0.3s;
+}
+.nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: var(--nav-h); }
+.nav button[aria-current] { color: var(--ink); }
+.nav-icon { position: relative; display: grid; place-items: center; width: 28px; height: 26px; transition: transform 0.3s var(--ease); }
+.nav button:active .nav-icon { transform: scale(0.86); }
+.nav-mark { width: auto; height: 25px; }
+.nav-label { font-size: 11.5px; line-height: 1; font-weight: 550; }
+.nav-badge {
+  position: absolute; top: -5px; left: 17px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+  background: var(--main); color: var(--main-ink); font-size: 11px; line-height: 17px; font-weight: 700; text-align: center;
+}
+
+.toast {
+  position: fixed; z-index: 60; left: 50%; bottom: calc(var(--nav-h) + var(--safe-b) + 26px); padding: 10px 18px;
+  background: #0a0908; color: #f3efe0; border-radius: 99px; font-size: 15px; font-weight: 550; white-space: nowrap;
+  pointer-events: none; animation: toast 1.8s var(--ease) both;
+}
+@keyframes toast {
+  0% { opacity: 0; transform: translate(-50%, 12px); }
+  12%, 82% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, 0); }
+}
+
+/* The passage between the houses */
+.curtain { position: fixed; z-index: 50; inset: 0; display: grid; place-items: center; visibility: hidden; will-change: clip-path, opacity; }
+.curtain[data-to='pantsbands'] { background: radial-gradient(90% 60% at 50% 46%, #a50021, #7a0319 55%, #5a0012); color: #f3efe0; }
+.curtain[data-to='casavillaro'] { background: #fff; }
+.curtain > * { grid-area: 1 / 1; opacity: 0; }
+.curtain svg { width: min(64vw, 300px); height: auto; }
+.curtain img { width: min(48vw, 220px); height: auto; }
+.curtain[data-to='pantsbands'] [data-mark='casavillaro'], .curtain[data-to='casavillaro'] [data-mark='pantsbands'] { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
