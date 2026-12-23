@@ -25,9 +25,7 @@ export function Gateway({ to, onEnter }: Props) {
           </LoggiaBay>
         </span>
         <span className="gate-text">
-          <strong>За этой аркой Италия</strong>
-          <span>Пуховики Moncler, шали Hermès и&nbsp;тишина. Соседний дом, другой характер.</span>
-          <span className="btn btn-main">Зайти в Casa Villaró</span>
+          <span className="btn btn-main">Casa Villaró</span>
         </span>
       </button>
     );
@@ -39,9 +37,7 @@ export function Gateway({ to, onEnter }: Props) {
         <GorillaLogo className="gate-gorilla" />
       </span>
       <span className="gate-text">
-        <strong>А за стеной шумят</strong>
-        <span>Винтажные штаны, худи и&nbsp;олимпийки девяностых.</span>
-        <span className="btn btn-main">Заглянуть в Pants Bands</span>
+        <span className="btn btn-main">Pants Bands</span>
       </span>
     </button>
   );

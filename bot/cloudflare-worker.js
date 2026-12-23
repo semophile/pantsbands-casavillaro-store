@@ -22,13 +22,8 @@ export default {
       const baseUrl = env.WEBAPP_URL;
 
       const text = [
-        '<b>Pants Bands</b>',
-        'Винтаж девяностых и нулевых: штаны, худи, олимпийки. Каждая вещь одна.',
-        '',
-        '<b>Casa Villaró</b>',
-        'Пуховики Moncler, Prada и Gucci, шали Hermès. Только оригинал.',
-        '',
-        'Фото, замеры и цены внутри. Куда зайдём?',
+        '<b>Pants Bands</b> и <b>Casa Villaró</b>',
+        'Каталог наличия',
       ].join('\n');
 
       const replyMarkup = {

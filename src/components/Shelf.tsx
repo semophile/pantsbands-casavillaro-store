@@ -20,7 +20,6 @@ export function Shelf({ meta, items, saved, onOpen, onSave, onAll }: Props) {
       <button type="button" className="shelf-head" onClick={onAll}>
         <h2>{meta.title}</h2>
         <span className="shelf-count">{items.length}</span>
-        <p>{meta.line}</p>
       </button>
       <div className="rail">
         {items.slice(0, RAIL_LIMIT).map((it) => (

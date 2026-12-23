@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { Heart } from 'lucide-react';
 import type { ProductItem } from '../types/catalog';
 import { formatPrice, itemName } from '../lib/shop';
+import { Photo } from './Photo';
 
 interface Props {
   item: ProductItem;
@@ -16,15 +17,7 @@ export const ItemCard = memo(function ItemCard({ item, saved, eager, onOpen, onS
     <article className="card" data-house={item.maison}>
       <button type="button" className="card-open" onClick={() => onOpen(item)}>
         <span className="card-tile">
-          <img
-            src={`./${item.card}`}
-            alt=""
-            width={480}
-            height={600}
-            loading={eager ? 'eager' : 'lazy'}
-            decoding="async"
-            draggable={false}
-          />
+          <Photo src={item.card} alt="" width={480} height={600} eager={eager} />
           {item.sizes.length > 0 && <span className="card-size">{item.size}</span>}
         </span>
         <span className="card-brand">{item.brand}</span>

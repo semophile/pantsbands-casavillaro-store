@@ -40,7 +40,7 @@ export function SearchPage({ items, house, saved, onOpen, onSave, onClose }: Pro
           type="search"
           enterKeyHint="search"
           autoComplete="off"
-          placeholder="Найк, пуховик, оверсайз"
+          placeholder="Поиск"
           aria-label="Что ищем"
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -59,7 +59,7 @@ export function SearchPage({ items, house, saved, onOpen, onSave, onClose }: Pro
         </div>
       ) : found.length === 0 ? (
         <div className="empty">
-          <p>Такого сейчас нет. Попробуйте название бренда или тип вещи: «Moncler», «худи», «карго».</p>
+          <p>Ничего не найдено</p>
         </div>
       ) : (
         order.map((h) => {

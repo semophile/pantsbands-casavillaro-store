@@ -50,8 +50,10 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* The shop keeps one scale like an app; only photos can be enlarged. */
+* { touch-action: pan-x pan-y; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; }
-html.is-locked, html.is-locked body { overflow: hidden; }
+html:is(.is-locked, .is-picking) { overflow: hidden; }
 body {
   margin: 0;
   background: var(--bg);
@@ -59,14 +61,17 @@ body {
   font: 400 16px/1.42 var(--text);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
   overscroll-behavior-y: none;
 }
 main { max-width: 620px; margin: 0 auto; padding-bottom: calc(var(--nav-h) + var(--safe-b)); overflow-x: clip; }
 h1, h2, h3, p, dl, dd, ol, ul, table { margin: 0; padding: 0; }
-button, input, select { font: inherit; color: inherit; }
-button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; touch-action: manipulation; }
+button, input { font: inherit; color: inherit; }
+input { user-select: text; -webkit-user-select: text; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; user-select: none; -webkit-user-select: none; }
 img, svg { display: block; }
-img { -webkit-user-drag: none; }
+img { -webkit-user-drag: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -124,3 +129,5 @@ h1, h2, h3 { font-family: var(--display); font-weight: 400; text-wrap: balance; 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+html.is-dragging, html.is-dragging * { cursor: grabbing !important; }

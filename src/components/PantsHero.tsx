@@ -1,26 +1,17 @@
+import { useState } from 'react';
 import { GorillaLogo } from '../brand/Marks';
 
-interface Props {
-  pantsCount: number;
-  onPants: () => void;
-}
-
-export function PantsHero({ pantsCount, onPants }: Props) {
+export function PantsHero() {
+  // The gorilla walks in once; coming back to the page must not replay it.
+  const [arrived, setArrived] = useState(false);
   return (
-    <header className="pb-hero">
-      <div className="pb-stage">
-        <img className="leaf leaf-a" src="./brand/leaf-rose.svg" alt="" />
-        <img className="leaf leaf-b" src="./brand/leaf-rose.svg" alt="" />
-        <img className="leaf leaf-c" src="./brand/leaf-rose.svg" alt="" />
+    <header className={arrived ? 'pb-hero is-still' : 'pb-hero'} onAnimationEnd={(e) => e.animationName === 'leaf-in' && window.setTimeout(() => setArrived(true), 200)}>
+      <img className="leaf leaf-a" src="./brand/leaf-rose.svg" alt="" />
+      <img className="leaf leaf-b" src="./brand/leaf-rose.svg" alt="" />
+      <img className="leaf leaf-c" src="./brand/leaf-rose.svg" alt="" />
+      <h1>
         <GorillaLogo className="pb-gorilla" title="Pants Bands" />
-      </div>
-      <h1>Штаны, которые говорят за&nbsp;тебя</h1>
-      <p>Винтаж девяностых и&nbsp;нулевых. Каждая вещь одна, так что долго думать не&nbsp;советуем.</p>
-      {pantsCount > 0 && (
-        <button type="button" className="btn btn-main" onClick={onPants}>
-          Смотреть штаны
-        </button>
-      )}
+      </h1>
     </header>
   );
 }

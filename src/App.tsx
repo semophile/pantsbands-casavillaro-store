@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogPayload, CategoryId, HouseId, ProductItem, ReviewItem, TabId } from './types/catalog';
+import { useTopPopup } from './lib/back';
 import { fitsSize } from './lib/shop';
 import { haptic, paintChrome, startTarget, tg } from './lib/telegram';
 import { Curtain, type CurtainHandle } from './components/Curtain';
@@ -54,7 +55,9 @@ export default function App() {
   });
   const [favorites, setFavorites] = useState(() => readIds(FAV_KEY));
   const [cart, setCart] = useState(() => readIds(CART_KEY));
-  const [item, setItem] = useState<ProductItem | null>(null);
+  // Items opened one from another; the last one is on screen.
+  const [trail, setTrail] = useState<ProductItem[]>([]);
+  const item = trail[trail.length - 1] ?? null;
   const [closing, setClosing] = useState(false);
   const [searching, setSearching] = useState(false);
   const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
@@ -77,7 +80,7 @@ export default function App() {
         setTab(linked.maison);
         setHouse(linked.maison);
         setVisited((v) => new Set(v).add(linked.maison));
-        setItem(linked);
+        setTrail([linked]);
       }
       fetch('./data/reviews.json', { cache: 'no-cache' })
         .then((r) => (r.ok ? r.json() : { reviews: [] }))
@@ -156,8 +159,8 @@ export default function App() {
       return has ? prev.filter((x) => x !== id) : [id, ...prev];
     });
   };
-  const onSave = useCallback(toggle(setFavorites, 'Сохранили в избранное', 'Убрали из избранного'), []);
-  const onCart = useCallback(toggle(setCart, 'Лежит в корзине', 'Убрали из корзины'), []);
+  const onSave = useCallback(toggle(setFavorites, 'В избранном', 'Убрано'), []);
+  const onCart = useCallback(toggle(setCart, 'В корзине', 'Убрано'), []);
 
   const enterHouse = useCallback(
     (to: HouseId, from: DOMRect | null) => {
@@ -203,23 +206,33 @@ export default function App() {
   const onPantsCategory = useCallback((c: CategoryId | null) => setHouseCategory('pantsbands', c), [setHouseCategory]);
   const onCasaCategory = useCallback((c: CategoryId | null) => setHouseCategory('casavillaro', c), [setHouseCategory]);
 
+  const closeTimer = useRef(0);
   const onOpen = useCallback((it: ProductItem) => {
     haptic.tap();
-    setClosing(false);
-    setItem(it);
+    window.clearTimeout(closeTimer.current);
+    setClosing((was) => {
+      setTrail((t) => (was ? [it] : t[t.length - 1]?.id === it.id ? t : [...t, it]));
+      return false;
+    });
   }, []);
   const closeItem = useCallback(() => {
     setClosing(true);
-    window.setTimeout(() => {
-      setItem(null);
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => {
+      setTrail([]);
       setClosing(false);
     }, 280);
   }, []);
   const onSearch = useCallback(() => setSearching(true), []);
 
   // --- Telegram back button ---
-  const back = item
-    ? closeItem
+  const popup = useTopPopup();
+  const back = popup
+    ? popup
+    : item
+    ? trail.length > 1
+      ? () => setTrail((t) => t.slice(0, -1))
+      : closeItem
     : searching
       ? () => setSearching(false)
       : !isHouse(tab)
@@ -267,9 +280,8 @@ export default function App() {
     return (
       <div className="page fail">
         <h1>Каталог не загрузился</h1>
-        <p>Похоже, пропала связь. Проверьте интернет и попробуйте ещё раз.</p>
         <button type="button" className="btn btn-main" onClick={() => void load()}>
-          Загрузить снова
+          Повторить
         </button>
       </div>
     );
@@ -316,6 +328,7 @@ export default function App() {
           <div className="sheet-back" data-closing={closing || undefined} onClick={closeItem} />
           <ItemSheet
             item={item}
+            depth={trail.length}
             related={related}
             saved={savedSet}
             inCart={cart.includes(item.id)}

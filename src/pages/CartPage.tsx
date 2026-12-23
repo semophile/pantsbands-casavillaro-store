@@ -16,12 +16,12 @@ export function CartPage({ items, gone, onOpen, onRemove, onBrowse }: Props) {
   return (
     <div className="page">
       <h1>Корзина</h1>
-      {gone > 0 && <p className="page-note">{plural(gone, 'вещь уже забрали', 'вещи уже забрали', 'вещей уже забрали')}, мы убрали это из списка.</p>}
+      {gone > 0 && <p className="page-note">{plural(gone, 'вещь продана', 'вещи проданы', 'вещей продано')}</p>}
       {items.length === 0 ? (
         <div className="empty">
-          <p>Пока пусто. Сложите сюда вещи из обоих магазинов и отправьте менеджеру одним сообщением.</p>
+          <p>Здесь пока пусто</p>
           <button type="button" className="btn btn-main" onClick={onBrowse}>
-            Выбрать вещи
+            В каталог
           </button>
         </div>
       ) : (
@@ -65,9 +65,8 @@ export function CartPage({ items, gone, onOpen, onRemove, onBrowse }: Props) {
               openLink(cartOrderUrl(items));
             }}
           >
-            Отправить заказ менеджеру
+            Заказать
           </button>
-          <p className="page-note">Откроется чат с готовым списком. Наличие, оплату и доставку подтвердят там же.</p>
         </>
       )}
     </div>

@@ -1,12 +1,13 @@
 import { memo, useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import type { CategoryId, HouseId, ProductItem, SortMode } from '../types/catalog';
-import { SHELVES, countItems, fitsSize, letterSizes, sortItems } from '../lib/shop';
+import { SHELVES, fitsSize, letterSizes, sortItems } from '../lib/shop';
 import { haptic } from '../lib/telegram';
 import { CasaHero } from '../components/CasaHero';
 import { Gateway } from '../components/Gateway';
 import { ItemCard } from '../components/ItemCard';
 import { PantsHero } from '../components/PantsHero';
+import { Picker } from '../components/Picker';
 import { Shelf } from '../components/Shelf';
 
 interface Props {
@@ -22,6 +23,12 @@ interface Props {
   onSearch: () => void;
   onEnter: (to: HouseId, from: DOMRect | null) => void;
 }
+
+const SORTS = [
+  { value: 'newest', label: 'Сначала новые' },
+  { value: 'price_asc', label: 'Сначала дешевле' },
+  { value: 'price_desc', label: 'Сначала дороже' },
+];
 
 export const HousePage = memo(function HousePage(p: Props) {
   const { house, items, category, size, saved, onOpen, onSave } = p;
@@ -49,9 +56,9 @@ export const HousePage = memo(function HousePage(p: Props) {
   const brands = useMemo(() => {
     const n = new Map<string, number>();
     for (const it of current?.all ?? []) n.set(it.brand, (n.get(it.brand) ?? 0) + 1);
-    return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, count]) => ({ value: name, label: name, count }));
   }, [current]);
-  const activeBrand = brands.includes(brand) ? brand : '';
+  const activeBrand = brands.some((b) => b.value === brand) ? brand : '';
   const grid = useMemo(
     () => sortItems((current?.fit ?? []).filter((it) => !activeBrand || it.brand === activeBrand), sort),
     [current, activeBrand, sort],
@@ -64,8 +71,8 @@ export const HousePage = memo(function HousePage(p: Props) {
   };
 
   const sizeRow = sizes.length > 1 && (
-    <div className="sizes" role="group" aria-label={casa ? 'Ваш размер' : 'Твой размер'}>
-      <span>{casa ? 'Ваш размер' : 'Твой размер'}</span>
+    <div className="sizes" role="group" aria-label="Размер">
+      <span>Размер</span>
       <div>
         {sizes.map((s) => (
           <button
@@ -86,7 +93,7 @@ export const HousePage = memo(function HousePage(p: Props) {
 
   return (
     <div className="house">
-      {!current && (casa ? <CasaHero items={featured} onOpen={onOpen} /> : <PantsHero pantsCount={shelves.find((s) => s.meta.id === 'pants')?.all.length ?? 0} onPants={() => pick('pants')} />)}
+      <div hidden={Boolean(current)}>{casa ? <CasaHero items={featured} onOpen={onOpen} /> : <PantsHero />}</div>
 
       <div className="bar">
         <button type="button" className="bar-search" aria-label="Поиск" onClick={p.onSearch}>
@@ -104,35 +111,17 @@ export const HousePage = memo(function HousePage(p: Props) {
         </div>
       </div>
 
-      {current ? (
+      {current && (
         <section className="category" key={current.meta.id}>
           <div className="category-head">
             <h1>{current.meta.title}</h1>
-            <p>{current.meta.line}</p>
           </div>
           {sizeRow}
           <div className="tools">
-            {brands.length > 1 ? (
-              <label>
-                <span className="vh">Бренд</span>
-                <select value={activeBrand} onChange={(e) => setBrand(e.target.value)}>
-                  <option value="">Все бренды</option>
-                  {brands.map((b) => (
-                    <option key={b}>{b}</option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <span />
+            {brands.length > 1 && (
+              <Picker house={house} title="Бренд" options={[{ value: '', label: 'Все бренды', count: current.all.length }, ...brands]} value={activeBrand} onChange={setBrand} />
             )}
-            <label>
-              <span className="vh">Порядок</span>
-              <select value={sort} onChange={(e) => setSort(e.target.value as SortMode)}>
-                <option value="newest">Сначала новые</option>
-                <option value="price_asc">Сначала дешевле</option>
-                <option value="price_desc">Сначала дороже</option>
-              </select>
-            </label>
+            <Picker house={house} title="Порядок" options={SORTS} value={sort} onChange={(v) => setSort(v as SortMode)} />
           </div>
           {grid.length > 0 ? (
             <div className="grid">
@@ -142,29 +131,31 @@ export const HousePage = memo(function HousePage(p: Props) {
             </div>
           ) : (
             <div className="empty">
-              <p>В размере {size} здесь сейчас пусто. Завоз бывает часто, загляните позже или посмотрите все размеры.</p>
-              <button type="button" className="btn btn-main" onClick={() => p.onSize(null)}>
-                Показать все размеры
+              <p>Ничего не найдено</p>
+              <button
+                type="button"
+                className="btn btn-main"
+                onClick={() => {
+                  p.onSize(null);
+                  setBrand('');
+                }}
+              >
+                Сбросить фильтры
               </button>
             </div>
           )}
         </section>
-      ) : (
-        <>
-          {sizeRow}
-          {size && (
-            <p className="size-note">
-              Показываем размер {size}: {countItems(shelves.reduce((n, s) => n + s.fit.length, 0))}.
-            </p>
-          )}
-          {shelves
-            .filter((s) => s.fit.length > 0)
-            .map(({ meta, fit }) => (
-              <Shelf key={meta.id} meta={meta} items={fit} saved={saved} onOpen={onOpen} onSave={onSave} onAll={() => pick(meta.id)} />
-            ))}
-          <Gateway to={casa ? 'pantsbands' : 'casavillaro'} onEnter={p.onEnter} />
-        </>
       )}
+
+      <div hidden={Boolean(current)}>
+        {sizeRow}
+        {shelves
+          .filter((s) => s.fit.length > 0)
+          .map(({ meta, fit }) => (
+            <Shelf key={meta.id} meta={meta} items={fit} saved={saved} onOpen={onOpen} onSave={onSave} onAll={() => pick(meta.id)} />
+          ))}
+        <Gateway to={casa ? 'pantsbands' : 'casavillaro'} onEnter={p.onEnter} />
+      </div>
     </div>
   );
 });
