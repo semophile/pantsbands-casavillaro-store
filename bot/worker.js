@@ -62,6 +62,14 @@ export default {
       return new Response('forbidden', { status: 403 });
     const shop = env.SHOPS[new URL(request.url).pathname.slice(1)];
     if (!shop) return new Response('unknown shop', { status: 404 });
+    if (request.headers.get('X-Check')) {
+      // Self-check: does GitHub accept the key? Says nothing about its value.
+      const res = await fetch(`https://api.github.com/repos/${shop.repo}/actions/workflows/deploy.yml`, {
+        headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, 'User-Agent': 'shop-catalog-bot' },
+      }).catch((e) => ({ status: String(e.message).slice(0, 60) }));
+      const key = env.GITHUB_TOKEN ?? '';
+      return Response.json({ github: res.status, keyLooksRight: /^github_pat_\w{60,}$/.test(key), keyLength: key.length });
+    }
     const { build, reply } = handleUpdate(await request.json().catch(() => ({})), shop);
     if (build) ctx.waitUntil(startBuild(env, shop));
     return reply ? Response.json(reply) : new Response('ok');
