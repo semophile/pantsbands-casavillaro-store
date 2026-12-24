@@ -6,14 +6,16 @@
  *   deleted posts, and that is how sold items disappear.
  * - /start answers with the shop buttons.
  *
- * Secrets: WEBHOOK_SECRET, GITHUB_TOKEN (this repository only, Actions: write).
+ * One worker serves every shop: a new client is one more entry in SHOPS
+ * (wrangler.toml) and one more repository in the GitHub token.
+ *
+ * Secrets: WEBHOOK_SECRET, GITHUB_TOKEN (the shop repositories only, Actions: write).
+ * Webhook of a shop's bot: https://<worker address>/<shop id>
  */
 
-const CHANNELS = ['casavillaro', 'pantsbandsavailability', 'pantsbandsreviews'];
-
-async function startBuild(env) {
+async function startBuild(env, shop) {
   const call = (method, path, body) =>
-    fetch(`https://api.github.com/repos/${env.REPO}/actions/workflows/deploy.yml/${path}`, {
+    fetch(`https://api.github.com/repos/${shop.repo}/actions/workflows/deploy.yml/${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${env.GITHUB_TOKEN}`,
@@ -29,14 +31,14 @@ async function startBuild(env) {
     await call('PUT', 'enable');
     res = await run();
   }
-  if (!res.ok) console.error('build was not started', res.status, await res.text());
+  if (!res.ok) console.error('build was not started', shop.repo, res.status, await res.text());
 }
 
-export function handleUpdate(update, env) {
+export function handleUpdate(update, shop) {
   const post = update.channel_post ?? update.edited_channel_post;
   if (post) {
     // An album arrives as several updates, only one of them has the caption.
-    const ours = CHANNELS.includes(post.chat?.username?.toLowerCase());
+    const ours = shop.channels.includes(post.chat?.username?.toLowerCase());
     return { build: ours && Boolean(post.caption ?? post.text) };
   }
   const msg = update.message;
@@ -45,13 +47,9 @@ export function handleUpdate(update, env) {
     reply: {
       method: 'sendMessage',
       chat_id: msg.chat.id,
-      text: 'Pants Bands и Casa Villaró\nКаталог наличия',
+      text: shop.greeting,
       reply_markup: {
-        inline_keyboard: [
-          [{ text: 'Pants Bands', web_app: { url: `${env.WEBAPP_URL}?maison=pantsbands` } }],
-          [{ text: 'Casa Villaró', web_app: { url: `${env.WEBAPP_URL}?maison=casavillaro` } }],
-          [{ text: 'Написать менеджеру', url: 'https://t.me/kishzaika' }],
-        ],
+        inline_keyboard: shop.buttons.map(([text, url]) => [url.startsWith('https://t.me/') ? { text, url } : { text, web_app: { url } }]),
       },
     },
   };
@@ -62,11 +60,13 @@ export default {
     if (request.method !== 'POST') return new Response('ok');
     if (!env.WEBHOOK_SECRET || request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== env.WEBHOOK_SECRET)
       return new Response('forbidden', { status: 403 });
-    const { build, reply } = handleUpdate(await request.json().catch(() => ({})), env);
-    if (build) ctx.waitUntil(startBuild(env));
+    const shop = env.SHOPS[new URL(request.url).pathname.slice(1)];
+    if (!shop) return new Response('unknown shop', { status: 404 });
+    const { build, reply } = handleUpdate(await request.json().catch(() => ({})), shop);
+    if (build) ctx.waitUntil(startBuild(env, shop));
     return reply ? Response.json(reply) : new Response('ok');
   },
   async scheduled(_event, env, ctx) {
-    ctx.waitUntil(startBuild(env));
+    ctx.waitUntil(Promise.allSettled(Object.values(env.SHOPS).map((shop) => startBuild(env, shop))));
   },
 };

@@ -1,10 +1,17 @@
-name = "pantsbands-catalog-bot"
+name = "shops-catalog-bot"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 
 [triggers]
 crons = ["*/15 * * * *"]
 
-[vars]
-REPO = "semophile/pantsbands-casavillaro-store"
-WEBAPP_URL = "https://semophile.github.io/pantsbands-casavillaro-store/"
+# One block per shop. Copy it for the next client.
+[vars.SHOPS.pantsbands]
+repo = "semophile/pantsbands-casavillaro-store"
+channels = ["casavillaro", "pantsbandsavailability", "pantsbandsreviews"]
+greeting = "Pants Bands и Casa Villaró\nКаталог наличия"
+buttons = [
+  ["Pants Bands", "https://semophile.github.io/pantsbands-casavillaro-store/?maison=pantsbands"],
+  ["Casa Villaró", "https://semophile.github.io/pantsbands-casavillaro-store/?maison=casavillaro"],
+  ["Написать менеджеру", "https://t.me/kishzaika"],
+]

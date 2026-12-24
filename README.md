@@ -19,12 +19,20 @@ Telegram Mini App с двумя витринами в одном каталог�
 
 Попала вещь не в ту категорию или бренд не распознан: правьте списки `KINDS` и `BRANDS` в `scripts/taxonomy.py`. Порядок и названия полок лежат в `src/lib/shop.ts`.
 
-## Подключение бота
+## Автообновление
 
-1. `cd bot`, затем `npx wrangler login` и `npx wrangler deploy`.
-2. `npx wrangler secret put WEBHOOK_SECRET` и `npx wrangler secret put GITHUB_TOKEN` (токен только на этот репозиторий, право Actions: write).
-3. `setWebhook` с адресом воркера, тем же `secret_token` и `allowed_updates=["message","channel_post","edited_channel_post"]`.
-4. Добавить бота админом в каналы.
+Один воркер Cloudflare `shops-catalog-bot` обслуживает все магазины. Настроен один раз, повторять для новых клиентов не нужно. Секреты: `WEBHOOK_SECRET` (копия в `bot/.dev.vars`, в git не попадает) и `GITHUB_TOKEN` (право Actions: Read and write).
+
+## Следующий клиент
+
+1. Скопировать репозиторий, включить GitHub Pages с источником GitHub Actions.
+2. Поменять каналы в `scripts/sync_catalog.py`, полки и контакты в `src/lib/shop.ts`, оформление в `src/styles` и `public/brand`.
+3. Добавить блок `[vars.SHOPS.<имя>]` в `bot/wrangler.toml` этого репозитория и выполнить `npx wrangler deploy` в папке `bot`.
+4. В настройках ключа GitHub добавить новый репозиторий. Сам ключ не меняется.
+5. `node bot/connect.mjs <имя>` и вставить токен бота.
+6. По желанию сделать бота админом каналов: посты будут подхватываться сразу, а не раз в 15 минут.
+
+Каналы должны быть публичными: каталог читается с `t.me/s/<канал>`.
 
 ## Прямые ссылки
 

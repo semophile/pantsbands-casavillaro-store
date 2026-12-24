@@ -7,3 +7,5 @@ public/data/
 .env
 .DS_Store
 *.log
+.dev.vars
+.wrangler/
