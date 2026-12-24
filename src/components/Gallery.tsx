@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { ProductItem } from '../types/catalog';
 import { attachPhotoGestures, type PhotoGestureOptions, type PhotoGestures, type PhotoPose } from '../lib/gestures';
 import { Photo } from './Photo';
@@ -22,6 +22,19 @@ export const Gallery = forwardRef<GalleryHandle, Props>(function Gallery({ item,
   const cbs = useRef({ onZoom, onDrag, onDragEnd, onHold, onHandOff });
   cbs.current = { onZoom, onDrag, onDragEnd, onHold, onHandOff };
   const shown = useRef(slide);
+  // The first photo gets the whole connection, then the rest arrive before anyone swipes to them.
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    const go = () => setAll(true);
+    const first = new Image();
+    first.onload = first.onerror = go;
+    first.src = `./${item.photos[0]}`;
+    const t = window.setTimeout(go, 1200);
+    return () => {
+      first.onload = first.onerror = null;
+      window.clearTimeout(t);
+    };
+  }, [item]);
   useImperativeHandle(ref, () => ({
     root: () => root.current,
     reset: (animate) => gestures.current?.reset(animate),
@@ -90,7 +103,7 @@ export const Gallery = forwardRef<GalleryHandle, Props>(function Gallery({ item,
           onClick={onTap}
           onKeyDown={onTap ? (e) => e.key === 'Enter' && onTap() : undefined}
         >
-          <Photo src={src} alt={`${item.brand}, фото ${i + 1}`} eager={Math.abs(i - slide) < 2} sync={fit === 'contain' && i === slide} />
+          <Photo src={src} alt={`${item.brand}, фото ${i + 1}`} eager={all || i === slide} sync={fit === 'contain' && i === slide} />
         </div>
       ))}
     </div>

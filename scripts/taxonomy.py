@@ -51,12 +51,32 @@ BRANDS: list[tuple[str, str, bool]] = [
     (r"C\.?\s?P\.?\s*COMPANY", "C.P. Company", False),
     (r"THE\s*NORTH\s*FACE|\bTNF", "The North Face", False),
     (r"ARC'?TERYX", "Arc'teryx", False),
-    (r"(?:POLO\s*)?RALPH\s*LAUREN", "Ralph Lauren", False),
+    (r"(?:POLO\s*)?(?:BY\s*)?RALPH\s*LAUREN", "Ralph Lauren", False),
     (r"TOMMY\s*HILFIGER", "Tommy Hilfiger", False),
     (r"CALVIN\s*KLEIN", "Calvin Klein", False),
     (r"KARL\s*LAGERFELD", "Karl Lagerfeld", False),
     (r"KARL\s*KANI", "Karl Kani", False),
     (r"JACK\s*WOLFSKIN", "Jack Wolfskin", False),
+    (r"HELLY\s*HANSEN", "Helly Hansen", False),
+    (r"TRUE\s*RELIGION", "True Religion", False),
+    (r"ED\s*HARDY", "Ed Hardy", False),
+    (r"TIMBERLAND", "Timberland", False),
+    (r"SALOMON", "Salomon", False),
+    (r"MAMMUT", "Mammut", False),
+    (r"BERGHAUS", "Berghaus", False),
+    (r"NAUTICA", "Nautica", False),
+    (r"GANT", "Gant", False),
+    (r"HUGO\s*BOSS|\bBOSS", "Hugo Boss", False),
+    (r"GUESS", "Guess", False),
+    (r"AVIREX", "Avirex", False),
+    (r"ALPHA\s*INDUSTRIES", "Alpha Industries", False),
+    (r"CONVERSE", "Converse", False),
+    (r"VANS", "Vans", False),
+    (r"SERGIO\s*TACCHINI", "Sergio Tacchini", False),
+    (r"LOTTO", "Lotto", False),
+    (r"DIADORA", "Diadora", False),
+    (r"SOUTHPOLE", "Southpole", False),
+    (r"ECKO(?:\s*UNLTD)?", "Ecko Unltd", False),
     (r"NEW\s*BALANCE", "New Balance", False),
     (r"FRED\s*PERRY", "Fred Perry", False),
     (r"BW\s*SPORT", "BW Sport", False),
@@ -90,6 +110,9 @@ BRANDS: list[tuple[str, str, bool]] = [
     (r"STARTER", "Starter", False),
     (r"POIZON", "Poizon", False),
     (r"KITH", "Kith", False),
+    (r"A\.P\.C\s*\.?", "A.P.C.", False),
+    (r"HARLEY[\s-]*DAVIDSON", "Harley-Davidson", False),
+    (r"GILDAN", "Gildan", False),
     (r"ZARA", "Zara", False),
 ]
 _BRANDS = [(re.compile(rf"(?<![A-ZА-Я])(?:{p})(?![A-ZА-Я])"), label, lux) for p, label, lux in BRANDS]
@@ -125,13 +148,16 @@ KINDS: list[tuple[str, str, str, str]] = [
     (r"ЛОФЕР|\bLOAFERS?\b", "Лоферы", "shoes", "accessories"),
     (r"КРОССОВК|\bSNEAKERS?\b|\bTRAINERS?\b|YEEZY|AIR JORDAN|\bDUNK\b|\bBOOST\b", "Кроссовки", "shoes", "accessories"),
     (r"ДЖИНСОВК|\b(?:DENIM|JEANS?) JACKET\b", "Джинсовка", "outerwear", "jackets"),
-    (r"\bTRACK ?SUIT\b(?=.*\bJACKET\b)|\bTRACK JACKET\b|\bOLYMPIC\b|ОЛИМПИЙК|\bTRACK$", "Олимпийка", "track", "jackets"),
+    (r"\bTRACK ?SUIT\b(?=.*\bJACKET\b)|\bTRACK JACKET\b|\bOLYMPIC\b(?! GAMES)|ОЛИМПИЙК|\bTRACK$", "Олимпийка", "track", "jackets"),
     (r"КОСТЮМ|\bTRACK ?SUIT\b", "Костюм", "sets", "knit"),
+    (r"\b(?:DENIM|JEANS?) SHORTS\b", "Джинсовые шорты", "pants", "pants"),
+    (r"ШОРТЫ|\bSHORTS\b", "Шорты", "pants", "pants"),
     (r"ДЖИНСЫ|\bJEANS\b", "Джинсы", "pants", "pants"),
     (r"\bCARGO\b|КАРГО", "Карго", "pants", "pants"),
-    (r"ШОРТЫ|\bSHORTS\b", "Шорты", "pants", "pants"),
     (r"\bTRACK PANTS\b|\bNYLON PANTS\b|\bSWEATPANTS\b", "Спортивные штаны", "pants", "pants"),
     (r"ШТАНЫ|БРЮКИ|\bPANTS\b|\bTROUSERS\b", "Штаны", "pants", "pants"),
+    # Named garments win over "DOWN", which also turns up in prints ("DUCK DOWN").
+    (r"\bSWEATSHIRT\b(?=.*\bDUCK DOWN\b)", "Свитшот", "hoodies", "knit"),
     (r"\bVEST\b|ЖИЛЕТ", "Жилет", "outerwear", "vests"),
     (r"\bDOWN\b.*\bBLAZER\b", "Пуховый блейзер", "outerwear", "jackets"),
     (r"\bDOWN\b.*\bPARKA\b", "Пуховая парка", "outerwear", "puffers"),
@@ -163,11 +189,12 @@ _KINDS = [(re.compile(p), name, pb, cv) for p, name, pb, cv in KINDS]
 # Words already said by the garment name, the tags or the shop itself.
 FILLER_RE = re.compile(
     r"\b(?:PUFFER|DOWN|JACKET|GIUBBOTTO|WINDBREAKER|PARKA|BOMBER|BLAZER|TAILORED|VEST-JACKET|VEST|COAT|PONCHO|"
-    r"HOODIE|SWEATSHIRT|SWEATER|PULLOVER|(?<!-)KNIT|T-SHIRT|SHIRT|LONGSLEEVE|POLOS?|ZIP|(?<!TECH )FLEECE|TRACK ?SUIT|TRACK|"
+    r"SHORTS|SCARF|SHAWL(?!-COLLAR)|BEANIE|DUCK(?= BIG)|HOODIE|SWEATSHIRT|SWEATER|PULLOVER|(?<!-)KNIT|T-SHIRT|SHIRT|LONGSLEEVE|POLOS?|ZIP|(?<!TECH )FLEECE|TRACK ?SUIT|TRACK|"
     r"OLYMPIC|PANTS|JEANS|CARGO|SNEAKERS?|TRAINERS?|VINTAGE|OVERSIZE|COTTON|RARE|ORIGINAL|CHEMISE|WITH|CREWNECK|"
     r"BAGGY|WOOL|BY ITALY|Y2K)\b|"
     r"\b\d{2}'?S\b|"
     r"ОРИГИНАЛЬН\w+|ОЧЕНЬ|РЕДК\w+|Т[ЕЁ]ПЛ\w+|ВЯЗАН\w+|ХЛОПКОВ\w+|ПУХОВ\w+|ВИНТАЖН\w+|КРУТ\w+|"
+    r"ЗИМН\w+|ПУХОВИК|КУРТКА|ВЕТРОВКА|ЖИЛЕТ|СВИТЕР|ФУТБОЛКА|РУБАШКА|"
     r"ШАРФ\w*|ШАЛЬ|ПЛАТОК/?|ШАПКА(?:-УШАНКА|-БИНИ)?|ПЕРЧАТКИ|ОЧКИ|ДЖИНСОВК\w+|ДЖИНСЫ|ШТАНЫ|КОСТЮМ|ХУДИ|СВИТШОТ|ЦВЕТА"
 )
 KEEP_UPPER = {"NBA", "FF", "NYC", "USA", "LT", "II", "III", "G", "Y", "UK", "SB", "ACG"}
@@ -312,7 +339,7 @@ def extract_condition(txt: str) -> dict[str, Any]:
     score = f"{m.group(1)}/10" if m else ""
     note = ""
     for cand in re.findall(r"\(([^)\n]{3,60})\)", txt):
-        if re.search(r"нюанс|идеал|нов|сост|дефект|след", cand, re.I):
+        if re.search(r"нюанс|идеал|нов|сост|дефект|след|дыр|пят|потер|потёр|затяж|зацеп|скол|ремонт", cand, re.I):
             note = cand.strip()
             break
     note = re.sub(r"(?i)без[\s-]*нюансов", "Без нюансов", note)

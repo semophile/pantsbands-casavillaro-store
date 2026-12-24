@@ -25,8 +25,9 @@ from typing import Any
 
 import requests
 from bs4 import BeautifulSoup
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageMath, ImageOps, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, ImageStat
 
+from cutout import subject_mask
 from taxonomy import CV, PB, build_items
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,7 +50,10 @@ MIN_ITEMS = 25
 # Tile colours; the same values are used in src/styles (--tile).
 TILE = {PB: (243, 239, 224), CV: (241, 240, 238)}
 CARD_SIZE = (480, 600)
-CARD_FILE = "card-v2.webp"
+CARD_FILE = "card-v3.webp"
+
+# How many separate pieces a photo may show. Shoes are never cut out: pale soles get lost.
+OBJECTS = {"shoes": 0, "sets": 2, "accessories": 2}
 
 RUDE_RE = re.compile(r"охер|хуй|хуе|хуё|бля|пизд|[её]бан|ебат", re.I)
 
@@ -57,7 +61,7 @@ RUDE_RE = re.compile(r"охер|хуй|хуе|хуё|бля|пизд|[её]ба�
 # --- Telegram -----------------------------------------------------------------
 
 
-def fetch_channel_posts(channel: str, max_pages: int = 45) -> list[dict[str, Any]]:
+def fetch_channel_posts(channel: str, max_pages: int = 300) -> list[dict[str, Any]]:
     url = f"https://t.me/s/{channel}"
     seen: set[int] = set()
     posts: list[dict[str, Any]] = []
@@ -139,30 +143,8 @@ def download_photo(url: str, path: Path) -> bool:
     return False
 
 
-def backdrop(im: Image.Image) -> Image.Image | None:
-    """Smooth estimate of the plain backdrop, or None for lifestyle shots."""
-    n = 48
-    small = im.resize((n, n), Image.Resampling.BOX)
-    px = small.load()
-    corners = []
-    for cx, cy in ((0, 0), (n - 6, 0), (0, n - 6), (n - 6, n - 6)):
-        patch = [px[x, y] for x in range(cx, cx + 6) for y in range(cy, cy + 6)]
-        corners.append(tuple(int(statistics.median(p[c] for p in patch)) for c in range(3)))
-    if min(min(c) for c in corners) < 135 or max(max(c) - min(c) for c in corners) > 48:
-        return None
-    if max(max(c[k] for c in corners) - min(c[k] for c in corners) for k in range(3)) > 62:
-        return None
-    grad = Image.new("RGB", (2, 2))
-    grad.putdata(corners)
-    grad = grad.resize((n, n), Image.Resampling.BILINEAR)
-    g = grad.load()
-    ring = [(x, y) for x in range(n) for y in range(n) if x < 3 or y < 3 or x > n - 4 or y > n - 4]
-    near = sum(1 for x, y in ring if max(abs(px[x, y][c] - g[x, y][c]) for c in range(3)) < 30)
-    return grad.resize(im.size, Image.Resampling.BICUBIC) if near / len(ring) > 0.8 else None
-
-
-def drop_specks(mask: Image.Image) -> Image.Image:
-    """Keeps the garment (or a pair of them) and removes small leftovers."""
+def drop_specks(mask: Image.Image) -> tuple[Image.Image, int]:
+    """Removes small leftovers; also returns how many separate objects remain."""
     w, h = mask.size
     data = bytearray(mask.tobytes())
     label = [0] * (w * h)
@@ -183,81 +165,90 @@ def drop_specks(mask: Image.Image) -> Image.Image:
                     label[j] = n
                     stack.append(j)
     limit = max(sizes) * 0.12
-    return Image.frombytes("L", (w, h), bytes(255 if n and sizes[n] >= limit else 0 for n in label))
+    kept = Image.frombytes("L", (w, h), bytes(255 if n and sizes[n] >= limit else 0 for n in label))
+    return kept, sum(v >= limit for v in sizes[1:])
 
 
-def garment_mask(flat: Image.Image, tile: tuple[int, int, int]) -> tuple[Image.Image, tuple[int, int, int, int]] | None:
-    """Everything that is not connected to the picture border through backdrop."""
-    w = 260
-    size = (w, round(flat.height * w / flat.width))
-    diff = ImageChops.difference(flat.resize(size, Image.Resampling.BOX), Image.new("RGB", size, tile))
-    r, g, b = diff.split()
-    d = ImageChops.lighter(ImageChops.lighter(r, g), b)
-    dp = d.load()
-    ring = sorted(dp[x, y] for x in range(size[0]) for y in range(size[1]) if x < 14 or y < 14 or x > size[0] - 15 or y > size[1] - 15)
-    thr = max(16, ring[int(len(ring) * 0.9)] + 10)
-    if thr > 58:
-        return None
-    m = d.point([255 if v > thr else 0 for v in range(256)]).filter(ImageFilter.MedianFilter(5))
-    m = m.filter(ImageFilter.MaxFilter(5))
-    padded = Image.new("L", (size[0] + 2, size[1] + 2), 0)
-    padded.paste(m, (1, 1))
-    ImageDraw.floodfill(padded, (0, 0), 128)
-    solid = padded.point([0 if v == 128 else 255 for v in range(256)]).filter(ImageFilter.MinFilter(5))
-    solid = solid.filter(ImageFilter.MedianFilter(9)).crop((1, 1, size[0] + 1, size[1] + 1))
-    solid = drop_specks(solid)
-    box = solid.getbbox()
-    if not box:
-        return None
-    # White knitwear on a white backdrop: a cut-out would eat the edges.
-    if ImageStat.Stat(flat.resize(size, Image.Resampling.BOX).convert("L"), solid).mean[0] > 196:
-        return None
-    area = sum(solid.histogram()[200:]) / (size[0] * size[1])
-    if not 0.07 < area < 0.8:
-        return None
-    k = flat.width / size[0]
-    full = tuple(round(v * k) for v in box)
-    soft = solid.filter(ImageFilter.MaxFilter(3)).resize(flat.size, Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(2.2))
-    return soft, full  # type: ignore[return-value]
+def lost_share(im: Image.Image, small: Image.Image) -> float:
+    """Part of the subject left outside the mask; only measurable on a plain backdrop."""
+    w, h = small.size
+    px = im.resize((w, h), Image.Resampling.BOX).load()
+    ring = [px[x, y] for x in range(w) for y in range(h) if x < 8 or y < 8 or x > w - 9 or y > h - 9]
+    med = [statistics.median(p[c] for p in ring) for c in range(3)]
+
+    def differs(p: tuple[int, ...]) -> bool:
+        # Shadows only darken; a lost sleeve also has another colour or is much darker.
+        d = [p[c] - med[c] for c in range(3)]
+        return max(d) - min(d) > 26 or sum(d) / 3 < -80
+
+    if sum(differs(p) for p in ring) > len(ring) * 0.04:
+        return 0.0
+    near = small.filter(ImageFilter.MaxFilter(7)).load()
+    inside = sum(small.histogram()[128:])
+    return sum(not near[x, y] and differs(px[x, y]) for x in range(w) for y in range(h)) / max(1, inside)
 
 
-def make_card(src: Path, dst: Path, tile: tuple[int, int, int]) -> bool:
-    """Grid picture: same tile colour and same garment scale for every item."""
+def glare(small: Image.Image) -> Image.Image:
+    """Small gaps enclosed by the garment: highlights on glossy down jackets."""
+    w, h = small.size
+    padded = Image.new("L", (w + 2, h + 2), 0)
+    padded.paste(small, (1, 1))
+    ImageDraw.floodfill(padded, (0, 0), 255)
+    holes = ImageOps.invert(padded).crop((1, 1, w + 1, h + 1))
+    if holes.histogram()[255] > small.histogram()[255] * 0.06:
+        return Image.new("L", small.size, 0)
+    return ImageChops.darker(holes.filter(ImageFilter.MaxFilter(5)), small.filter(ImageFilter.MaxFilter(5)))
+
+
+def garment_mask(im: Image.Image, objects: int) -> Image.Image | None:
+    """Mask of the garment, or None when a cut-out would look wrong."""
+    soft = subject_mask(im)
+    size = (260, round(im.height * 260 / im.width))
+    hist = soft.histogram()
+    solid, unsure = sum(hist[200:]), sum(hist[40:200])
+    area = (solid + unsure) / (im.width * im.height)
+    if not 0.05 < area < 0.86 or unsure > solid * 0.22:
+        return None
+    small = soft.resize(size, Image.Resampling.BOX).point([255 if v > 110 else 0 for v in range(256)])
+    # A person or an interior runs out of the frame; a garment laid flat does not.
+    px = small.load()
+    w, h = size
+    sides = (
+        sum(px[x, 0] > 0 for x in range(w)) / w,
+        sum(px[x, h - 1] > 0 for x in range(w)) / w,
+        sum(px[0, y] > 0 for y in range(h)) / h,
+        sum(px[w - 1, y] > 0 for y in range(h)) / h,
+    )
+    if max(sides) > 0.2:
+        return None
+    kept, found = drop_specks(small)
+    if found > objects or lost_share(im, small) > 0.18:
+        return None
+    kept = kept.filter(ImageFilter.MaxFilter(5)).resize(im.size, Image.Resampling.BICUBIC)
+    # Pull the edge in slightly so that no backdrop shows around the garment.
+    tight = soft.point([0 if v < 90 else min(255, round((v - 90) * 255 / 120)) for v in range(256)])
+    return ImageChops.lighter(ImageChops.darker(tight, kept), glare(small).resize(im.size, Image.Resampling.BICUBIC))
+
+
+def make_card(src: Path, dst: Path, tile: tuple[int, int, int], objects: int = 1) -> bool:
+    """Grid picture: the garment alone on the tile colour, in one scale for all items.
+
+    When the mask looks doubtful the photo is used as it is, so a card can be
+    plain but never broken.
+    """
     try:
         im = Image.open(src).convert("RGB")
         w, h = CARD_SIZE
-        bg = backdrop(im)
-        found = None
-        if bg is not None:
-            # Lift the backdrop to the tile colour; everything lighter melts into it.
-            flat = Image.merge(
-                "RGB",
-                [
-                    ImageMath.lambda_eval(
-                        lambda a, t=tile[c]: a["convert"](a["min"](a["float"](a["v"]) * t / (a["b"] * 0.95), t), "L"),
-                        v=band,
-                        b=bg_band,
-                    )
-                    for c, (band, bg_band) in enumerate(zip(im.split(), bg.split()))
-                ],
-            )
-            found = garment_mask(flat, tile)
-        if found is None:
+        mask = garment_mask(im, objects) if objects else None
+        if mask is None:
             fit = ImageOps.fit(im, CARD_SIZE, Image.Resampling.LANCZOS, centering=(0.5, 0.45))
             fit.save(dst, "WEBP", quality=78, method=5)
             return True
-
-        soft, box = found
-        # Inside the garment keep the colours of the photo, only slightly lighter.
-        gain = min(1.12, 236 / max(1.0, ImageStat.Stat(bg.convert("L")).mean[0]))
+        box = mask.point([255 if v > 100 else 0 for v in range(256)]).getbbox()
+        light = ImageStat.Stat(im.convert("L"), ImageOps.invert(mask).point([255 if v > 200 else 0 for v in range(256)])).mean[0]
+        gain = min(1.12, max(1.0, 236 / max(1.0, light)))
         honest = im.point([min(255, round(v * gain)) for v in range(256)] * 3)
-        core = soft.resize((260, round(im.height * 260 / im.width))).filter(ImageFilter.MinFilter(7))
-        core = core.resize(im.size, Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(5))
-        flat = Image.composite(honest, flat, core)
-        flat = Image.composite(flat, Image.new("RGB", flat.size, tile), soft)
-        pad = 6
-        box = (max(0, box[0] - pad), max(0, box[1] - pad), min(im.width, box[2] + pad), min(im.height, box[3] + pad))
-        cut = flat.crop(box)
+        cut = Image.composite(honest, Image.new("RGB", im.size, tile), mask).crop(box)
         scale = min(w * 0.86 / cut.width, h * 0.8 / cut.height)
         cut = cut.resize((max(1, round(cut.width * scale)), max(1, round(cut.height * scale))), Image.Resampling.LANCZOS)
         card = Image.new("RGB", CARD_SIZE, tile)
@@ -302,7 +293,7 @@ def main() -> int:
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
         casa, stock, rev_posts = ex.map(
             lambda a: fetch_channel_posts(*a),
-            [("casavillaro", 35), ("pantsbandsavailability", 45), ("pantsbandsreviews", 4)],
+            [("casavillaro", 300), ("pantsbandsavailability", 300), ("pantsbandsreviews", 4)],
         )
     print(f"Posts: casavillaro={len(casa)} availability={len(stock)} reviews={len(rev_posts)}")
 
@@ -320,7 +311,7 @@ def main() -> int:
 
     def build_card(it: dict[str, Any]) -> bool:
         src, card = ITEMS_DIR / it["id"] / "0.webp", ITEMS_DIR / it["id"] / CARD_FILE
-        return card.exists() or (src in ok and make_card(src, card, TILE[it["maison"]]))
+        return card.exists() or (src in ok and make_card(src, card, TILE[it["maison"]], OBJECTS.get(it["category"], 1)))
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
         has_card = dict(zip([it["id"] for it in items], ex.map(build_card, items)))
@@ -345,8 +336,9 @@ def main() -> int:
     for child in ITEMS_DIR.iterdir():
         if child.is_dir() and child.name not in keep:
             shutil.rmtree(child, ignore_errors=True)
-    for child in ITEMS_DIR.glob("*/thumb.webp"):
-        child.unlink(missing_ok=True)
+    for child in ITEMS_DIR.glob("*/*.webp"):
+        if child.name != CARD_FILE and not child.stem.isdigit():
+            child.unlink(missing_ok=True)
     keep_reviews = {f"{r['id']}.webp" for r in reviews}
     if REVIEWS_DIR.exists():
         for child in REVIEWS_DIR.iterdir():

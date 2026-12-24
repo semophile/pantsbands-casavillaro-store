@@ -1,0 +1,10 @@
+name = "pantsbands-catalog-bot"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+REPO = "semophile/pantsbands-casavillaro-store"
+WEBAPP_URL = "https://semophile.github.io/pantsbands-casavillaro-store/"

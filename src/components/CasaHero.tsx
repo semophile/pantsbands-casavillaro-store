@@ -1,6 +1,7 @@
 import type { ProductItem } from '../types/catalog';
 import { formatPrice, itemName } from '../lib/shop';
 import { LoggiaBay } from '../brand/Loggia';
+import { warmUp } from './ItemCard';
 import { Photo } from './Photo';
 
 interface Props {
@@ -17,9 +18,9 @@ export function CasaHero({ items, onOpen }: Props) {
       {items.length > 0 && (
         <div className="loggia">
           {items.map((it, i) => (
-            <button type="button" className="loggia-bay" style={{ zIndex: items.length - i }} key={it.id} onClick={() => onOpen(it)}>
+            <button type="button" className="loggia-bay" style={{ zIndex: items.length - i }} key={it.id} onPointerDown={() => warmUp(it)} onClick={() => onOpen(it)}>
               <LoggiaBay first={i === 0} last={i === items.length - 1}>
-                <Photo src={it.card} alt="" eager={i < 2} />
+                <Photo src={it.card} alt="" eager={i < 4} />
               </LoggiaBay>
               <span className="loggia-brand">{it.brand}</span>
               <span className="loggia-name">{itemName(it)}</span>

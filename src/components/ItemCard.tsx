@@ -12,10 +12,18 @@ interface Props {
   onSave: (id: string) => void;
 }
 
+const warmed = new Set<string>();
+/** Start loading the big photo on touch, before the tap is even finished. */
+export function warmUp(item: ProductItem): void {
+  if (warmed.has(item.id)) return;
+  warmed.add(item.id);
+  new Image().src = `./${item.photos[0]}`;
+}
+
 export const ItemCard = memo(function ItemCard({ item, saved, eager, onOpen, onSave }: Props) {
   return (
     <article className="card" data-house={item.maison}>
-      <button type="button" className="card-open" onClick={() => onOpen(item)}>
+      <button type="button" className="card-open" onPointerDown={() => warmUp(item)} onClick={() => onOpen(item)}>
         <span className="card-tile">
           <Photo src={item.card} alt="" width={480} height={600} eager={eager} />
           {item.sizes.length > 0 && <span className="card-size">{item.size}</span>}

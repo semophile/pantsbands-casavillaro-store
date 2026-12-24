@@ -23,6 +23,9 @@ class Sorting(unittest.TestCase):
         self.check("ОРИГИНАЛЬНЫЕ КОМБИНИРОВАННЫЕ ПЕРЧАТКИ PRADA", CV, "accessories", "Перчатки", own_house=True)
         self.check("ДЖИНСОВКА ARMANI JEANS by ITALY", PB, "outerwear", "Джинсовка")
         self.check("POLO RALPH LAUREN HODDIE", PB, "hoodies", "Худи")
+        self.check("SWEATSHIRT CARHARTT x DUCK DOWN BIG LOGO", PB, "hoodies", "Свитшот")
+        self.check("DICKIES CARGO SHORTS", PB, "pants", "Шорты")
+        self.check("ДВУСТОРОННИЙ ЗИМНИЙ ПУХОВИК HELLY HANSEN", PB, "outerwear", "Пуховик")
 
     def test_houses(self):
         self.check("ВИНТАЖНЫЕ ОЧКИ CHRISTIAN DIOR", CV, "accessories", "Очки")
